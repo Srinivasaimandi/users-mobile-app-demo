@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ApiError, getMail } from '@/api/client';
-import type { MailMessage } from '@/api/types';
+import { ApiError } from '@/api/client';
+import { InboxSheet } from '@/components/inbox-sheet';
 import { Banner, Button, TextField } from '@/components/ui';
 import { useSession } from '@/session';
 import { radius, space, useColors } from '@/theme';
@@ -132,86 +132,6 @@ export default function VerifyScreen() {
   );
 }
 
-/**
- * The server's fake inbox for this workspace (GET /api/mail), where sign-in
- * codes arrive. The phone version of the web app's /mail page.
- */
-function InboxSheet({
-  visible,
-  serverUrl,
-  workspace,
-  onClose,
-  onUseCode,
-}: {
-  visible: boolean;
-  serverUrl: string;
-  workspace: string;
-  onClose: () => void;
-  onUseCode: (code: string) => void;
-}) {
-  const c = useColors();
-  const [messages, setMessages] = useState<MailMessage[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function load() {
-    setMessages(null);
-    setError(null);
-    try {
-      setMessages((await getMail(serverUrl, workspace)).filter((m) => m.code));
-    } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Could not load the inbox.');
-    }
-  }
-
-  return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onShow={load} onRequestClose={onClose}>
-      <SafeAreaView testID="inbox" style={[styles.screen, { backgroundColor: c.bg }]} edges={['top', 'bottom']}>
-        <View style={[styles.inboxHeader, { borderColor: c.border }]}>
-          <Text accessibilityRole="header" style={[styles.inboxTitle, { color: c.text }]}>
-            Inbox
-          </Text>
-          <View style={styles.actions}>
-            <Button testID="inbox-refresh" title="Refresh" variant="ghost" size="sm" onPress={load} />
-            <Button testID="inbox-close" title="Close" variant="secondary" size="sm" onPress={onClose} />
-          </View>
-        </View>
-        <ScrollView contentContainerStyle={styles.inboxList}>
-          <Text style={{ color: c.muted, fontSize: 13 }}>Workspace {workspace}. Newest first.</Text>
-          {error ? (
-            <Banner tone="error" testID="inbox-error">
-              {error}
-            </Banner>
-          ) : messages === null ? (
-            <ActivityIndicator testID="inbox-loading" />
-          ) : messages.length === 0 ? (
-            <Text testID="inbox-empty" style={{ color: c.muted }}>
-              No sign-in codes yet.
-            </Text>
-          ) : (
-            messages.map((message, index) => (
-              <View key={message.id} testID="inbox-message" style={[styles.message, { backgroundColor: c.surface, borderColor: c.border }]}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[styles.messageSubject, { color: c.text }]}>
-                    {message.subject}
-                    {index === 0 ? '  · latest' : ''}
-                  </Text>
-                  <Text style={{ color: c.muted, fontSize: 13 }}>
-                    To {message.to} · {new Date(message.sentAt).toLocaleTimeString()}
-                  </Text>
-                  <Text testID="inbox-code" style={[styles.messageCode, { color: c.text }]}>
-                    {message.code}
-                  </Text>
-                </View>
-                <Button testID="inbox-use-code" title="Use" variant="secondary" size="sm" onPress={() => onUseCode(message.code!)} />
-              </View>
-            ))
-          )}
-        </ScrollView>
-      </SafeAreaView>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: space.lg, gap: space.lg, maxWidth: 480, width: '100%', alignSelf: 'center' },
@@ -221,16 +141,4 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.lg },
   codeInput: { fontSize: 24, letterSpacing: 8, fontWeight: '600' },
   actions: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
-  inboxHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: space.lg,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  inboxTitle: { fontSize: 20, fontWeight: '700' },
-  inboxList: { padding: space.lg, gap: space.md },
-  message: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderWidth: 1, borderRadius: radius.lg, padding: space.md },
-  messageSubject: { fontSize: 15, fontWeight: '600' },
-  messageCode: { fontSize: 20, fontWeight: '700', letterSpacing: 2 },
 });

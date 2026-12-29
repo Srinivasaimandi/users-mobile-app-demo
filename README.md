@@ -1,6 +1,6 @@
 # Users App (mobile)
 
-An iOS and Android app for the users side of [users-app-demo](https://github.com/srinivasaimandi/users-app-demo): sign in (including two-step verification), the users list, each user's details, and adding, editing and deleting users. Like the web app, it is meant for practising test automation, so every element a test needs has a stable `testID`, named like the web app's `data-testid`s.
+An iOS and Android app for the users side of [users-app-demo](https://github.com/srinivasaimandi/users-app-demo): sign in (including two-step verification), registering, resetting a forgotten password, the users list, each user's details, and adding, editing and deleting users. Like the web app, it is meant for practising test automation, so every element a test needs has a stable `testID`, named like the web app's `data-testid`s.
 
 Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the same REST API as the web app and needs no changes to the server.
 
@@ -21,6 +21,9 @@ The app looks for the API on the computer Metro runs on, port 9899, so on a phon
 | Screen | |
 |---|---|
 | **Sign in** | Username and password, *Remember me* (30 days, like the web app), the demo account, and server settings: API address and an optional workspace (`x-workspace`). |
+| **Create an account** | Name, email, username, password (with the server's rules ticked off as you type) and confirmation, and two-step verification if wanted. Accounts are always viewers. Without a workspace set, the server makes a new one; the app switches to it, so you go back to sign in with your username filled in, ready to sign in there. |
+| **Forgot password** | Enter the account's email (looked for in the workspace from the server settings, or the server's default workspace). The answer is the same whether or not the email has an account. The reset link arrives in the **Inbox**; **Reset password** there opens the next screen. You can also paste a link from elsewhere (**I have a link**). |
+| **Choose a new password** | Checks the link first (used, expired or replaced links say so and offer a new one), shows whose password it is, then the rules checklist, new password and confirmation. Afterwards you're back at sign in with the username filled in; the old password stops working and other sessions are signed out. The demo accounts can't be reset: their email says so. |
 | **Two-step verification** | For users with `twoFactor: true`. Enter the 6-digit code, send a new one, or open the **Inbox** (the server's fake mailbox, `GET /api/mail`) to read it. Wrong codes, expired codes and too many attempts show the server's message. |
 | **Users** | Who is signed in (admin, or viewer and read only) and their workspace. Search (it waits until you stop typing), filters by role and status, sort, pull to refresh, and infinite scroll, 10 users at a time. Shows loading placeholders, empty and error states, and a retry. Tap a user to open them; admins also get **Add**. |
 | **User details** | Every field, as on the web detail page (empty ones show a dash). Admins get **Edit** and **Delete** (with a confirmation), except for the protected users `admin` and `srinivasaimandi`. |
@@ -30,7 +33,7 @@ Saved changes show in a toast that goes away after 4 seconds, and the list behin
 
 **Sessions.** The app sends its API key in the `x-api-key` header. With *Remember me* the key is kept in the Keychain or Keystore (`expo-secure-store`) until it expires. Without it, closing the app signs you out. If the server rejects the key (expired, signed out elsewhere, account deleted, server restarted), the app goes back to the sign-in screen and shows why.
 
-Registration, password reset, CSV import/export and bulk delete are not in this version.
+CSV import/export and bulk delete are not in this version.
 
 ## Automating it
 
@@ -38,8 +41,12 @@ Registration, password reset, CSV import/export and bulk delete are not in this 
 
 | Screen | testIDs |
 |---|---|
-| Sign in | `page-title`, `login-form`, `login-notice`, `login-error`, `username-input`, `username-error`, `password-input`, `password-error`, `toggle-password`, `remember-me-checkbox`, `login-submit`, `demo-account`, `use-demo-account`, `server-settings-toggle`, `server-url`, `server-url-input`, `workspace-input`, `workspace-error`, `server-test-button`, `server-check-result`, `server-save-button` |
-| Verify | `verify-form`, `verify-notice`, `login-error`, `code-input`, `verify-submit`, `resend-code`, `open-inbox-link`, `verify-back`; inbox: `inbox`, `inbox-message`, `inbox-code`, `inbox-use-code`, `inbox-refresh`, `inbox-close`, `inbox-empty`, `inbox-error` |
+| Sign in | `page-title`, `login-form`, `login-notice`, `login-error`, `username-input`, `username-error`, `password-input`, `password-error`, `toggle-password`, `remember-me-checkbox`, `login-submit`, `forgot-password-link`, `register-link`, `demo-account`, `use-demo-account`, `server-settings-toggle`, `server-url`, `server-url-input`, `workspace-input`, `workspace-error`, `server-test-button`, `server-check-result`, `server-save-button` |
+| Register | `page-title`, `register-form`, `register-error`, `register-name-input`, `register-email-input`, `register-username-input`, `register-password-input`, `toggle-password`, `password-rules` (each `password-rule-<id>`: `length`, `upper`, `lower`, `number`, `symbol`, `spaces`, `username`; its accessibility label ends in "done" or "not yet"), `register-confirm-input`, `register-two-factor-checkbox`, `register-submit`, `signin-link`. Field errors: `register-<field>-error`. |
+| Forgot password | `forgot-form`, `forgot-error`, `forgot-email-input`, `forgot-submit`, `forgot-sent`, `forgot-sent-text`, `open-inbox-link`, `have-link-button`, `send-again-button`, `signin-link` |
+| Reset password | `reset-sub`, `reset-loading`, `reset-form`, `password-rules`, `reset-password-input`, `reset-password-error`, `reset-confirm-input`, `reset-confirm-error`, `toggle-password`, `reset-submit`, `reset-invalid`, `reset-error`, `request-new-link`, `signin-link`; without a link: `reset-link-form`, `reset-link-input`, `reset-link-error`, `reset-link-submit` |
+| Inbox | `inbox`, `inbox-message`, `inbox-subject`, `inbox-code`, `inbox-text`, `inbox-use-code`, `inbox-open-link`, `inbox-refresh`, `inbox-close`, `inbox-loading`, `inbox-empty`, `inbox-error` |
+| Verify | `verify-form`, `verify-notice`, `login-error`, `code-input`, `verify-submit`, `resend-code`, `open-inbox-link`, `verify-back` |
 | Users | `current-user`, `current-user-name`, `current-user-access`, `workspace-info`, `workspace-id`, `logout-button`, `search-input`, `search-clear`, `role-filter`, `status-filter`, `sort-select`, `clear-filters`, `list-summary`, `refresh-error`, `users-list`, `pull-to-refresh`, `table-loading`, `loading-row`, `table-state`, `table-state-title`, `table-state-text`, `table-state-action`, `scroll-loading`, `scroll-error`, `scroll-error-text`, `scroll-retry`, `scroll-end` |
 | User row | `user-row-<id>` (tap to open) containing `user-avatar`, `user-name`, `user-email`, `user-username`, `user-role`, `user-status`, `user-access`, `protected-badge`; `add-user-button` in the header for admins |
 | User details | `user-detail`, `detail-loading`, `detail-avatar`, `detail-name`, `detail-email`, `detail-status`, `detail-protected-badge`, `detail-edit-button`, `detail-delete-button`, `detail-id`, `detail-username`, `detail-access`, `detail-two-factor`, `detail-role`, `detail-country`, `detail-dob`, `detail-experience`, `detail-skills` (each `detail-skill`), `detail-bio`; not found or errors: `detail-state`, `detail-state-title`, `detail-state-text`, `detail-state-action` |
@@ -55,6 +62,7 @@ Sample [Maestro](https://maestro.mobile.dev) flows are in `.maestro/`:
 maestro test .maestro/sign-in-and-list.yaml
 maestro test .maestro/two-step-sign-in.yaml   # see the file for the one-time setup
 maestro test .maestro/edit-and-delete-user.yaml
+maestro test .maestro/register-and-reset-password.yaml
 # In Expo Go instead of a development build:
 maestro test -e APP_ID=host.exp.exponent .maestro/sign-in-and-list.yaml
 ```
@@ -68,7 +76,9 @@ src/
   app/              screens (Expo Router)
     _layout.tsx     session provider and protected routes
     sign-in.tsx
-    verify.tsx      two-step code and inbox
+    verify.tsx      two-step code
+    register.tsx
+    forgot-password.tsx, reset-password.tsx
     (app)/index.tsx users list
     (app)/users/    a user's details, edit and add screens
   api/              API client and response types

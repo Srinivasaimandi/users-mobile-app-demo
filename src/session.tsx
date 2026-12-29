@@ -31,8 +31,12 @@ interface SessionContextValue {
   session: Session | null;
   me: Me | null;
   pending: PendingTwoFactor | null;
-  /** Shown on the sign-in screen after a sign-out the person didn't ask for */
+  /** Shown on the sign-in screen: after a sign-out the person didn't ask for, an account created, a password changed */
   notice: string | null;
+  /** A username for the sign-in screen to fill in, with a counter so the same name can be sent twice */
+  prefill: { username: string; seq: number } | null;
+  /** Goes with a notice to the sign-in screen, e.g. "Account created" with the new username */
+  showSignInNotice: (message: string, username?: string) => void;
   saveSettings: (settings: Settings) => Promise<Settings>;
   /** `server` is what saveSettings returned, so a change saved just before is used */
   signIn: (username: string, password: string, remember: boolean, server: Settings) => Promise<SignInResult>;
@@ -67,6 +71,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const [me, setMe] = useState<Me | null>(null);
   const [pending, setPending] = useState<PendingTwoFactor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [prefill, setPrefill] = useState<{ username: string; seq: number } | null>(null);
   const clearSession = useCallback((message: string | null) => {
     setSession(null);
     setMe(null);
@@ -159,6 +164,11 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
   const cancelTwoFactor = useCallback(() => setPending(null), []);
 
+  const showSignInNotice = useCallback((message: string, username?: string) => {
+    setNotice(message);
+    if (username) setPrefill((prev) => ({ username, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
+
   const signOut = useCallback(
     async (message?: string) => {
       clearSession(message ?? null);
@@ -191,8 +201,25 @@ export function SessionProvider({ children }: PropsWithChildren) {
   }, [session, settings.serverUrl, handleAuthError]);
 
   const value = useMemo(
-    () => ({ status, settings, session, me, pending, notice, saveSettings, signIn, verify, resend, cancelTwoFactor, signOut, refreshMe, handleAuthError }),
-    [status, settings, session, me, pending, notice, saveSettings, signIn, verify, resend, cancelTwoFactor, signOut, refreshMe, handleAuthError],
+    () => ({
+      status,
+      settings,
+      session,
+      me,
+      pending,
+      notice,
+      prefill,
+      showSignInNotice,
+      saveSettings,
+      signIn,
+      verify,
+      resend,
+      cancelTwoFactor,
+      signOut,
+      refreshMe,
+      handleAuthError,
+    }),
+    [status, settings, session, me, pending, notice, prefill, showSignInNotice, saveSettings, signIn, verify, resend, cancelTwoFactor, signOut, refreshMe, handleAuthError],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

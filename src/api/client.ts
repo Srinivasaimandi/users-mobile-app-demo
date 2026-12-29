@@ -149,10 +149,49 @@ export async function checkHealth(baseUrl: string): Promise<void> {
   await request(baseUrl, '/health');
 }
 
-/** The workspace's fake inbox, newest first (no sign-in needed) */
-export async function getMail(baseUrl: string, workspace: string): Promise<MailMessage[]> {
+/** A workspace's fake inbox, newest first (no sign-in needed). Without a workspace, the server's "default" one. */
+export async function getMail(baseUrl: string, workspace?: string): Promise<MailMessage[]> {
   const { data } = await request<MailMessage[]>(baseUrl, '/mail', { workspace });
   return data ?? [];
+}
+
+// ---------- Account: register, forgot and reset password ----------
+
+/**
+ * Creates a viewer account. Without a workspace the server makes a new one (a copy
+ * of the sample users) and says which, so the account can sign in there.
+ */
+export async function register(
+  baseUrl: string,
+  account: { name: string; email: string; username: string; password: string; twoFactor: boolean },
+  workspace?: string,
+): Promise<{ message: string; workspace: string; user: User }> {
+  const { data } = await request<{ message: string; workspace: string; user: User }>(baseUrl, '/register', {
+    method: 'POST',
+    body: account,
+    workspace,
+  });
+  return data!;
+}
+
+/** Emails a reset link if an account in the workspace uses this email (the answer is the same either way) */
+export async function forgotPassword(baseUrl: string, email: string, workspace?: string): Promise<{ message: string }> {
+  const { data } = await request<{ message: string }>(baseUrl, '/forgot-password', { method: 'POST', body: { email }, workspace });
+  return data!;
+}
+
+/** Whether a reset link still works, and for whom (the token is enough; no workspace needed) */
+export async function checkResetToken(baseUrl: string, token: string): Promise<{ username: string; expiresAt: string }> {
+  const { data } = await request<{ username: string; expiresAt: string }>(baseUrl, '/reset-password', { query: { token } });
+  return data!;
+}
+
+export async function resetPassword(baseUrl: string, token: string, password: string): Promise<{ message: string; username: string }> {
+  const { data } = await request<{ message: string; username: string }>(baseUrl, '/reset-password', {
+    method: 'POST',
+    body: { token, password },
+  });
+  return data!;
 }
 
 // ---------- Users ----------

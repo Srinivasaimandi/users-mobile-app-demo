@@ -14,7 +14,7 @@ const DEMO_ACCOUNT = { username: 'srinivasaimandi', password: '$test123#' };
 
 export default function SignInScreen() {
   const c = useColors();
-  const { settings, notice, saveSettings, signIn } = useSession();
+  const { settings, notice, prefill, saveSettings, signIn } = useSession();
   const passwordRef = useRef<TextInputInstance>(null);
 
   const [username, setUsername] = useState('');
@@ -25,9 +25,27 @@ export default function SignInScreen() {
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<{ username?: string; password?: string }>({});
 
+  // After registering or resetting a password, the username comes back filled in
+  const [prefillSeen, setPrefillSeen] = useState(prefill?.seq ?? 0);
+  if (prefill && prefill.seq !== prefillSeen) {
+    setPrefillSeen(prefill.seq);
+    setUsername(prefill.username);
+    setPassword('');
+    setError(null);
+    setFieldErrors({});
+  }
+
   const [showServer, setShowServer] = useState(false);
   const [serverUrl, setServerUrl] = useState(settings.serverUrl);
   const [workspace, setWorkspace] = useState(settings.workspace);
+
+  // The server settings can change on the register screen (a new workspace)
+  const [settingsSeen, setSettingsSeen] = useState(settings);
+  if (settingsSeen !== settings) {
+    setSettingsSeen(settings);
+    setServerUrl(settings.serverUrl);
+    setWorkspace(settings.workspace);
+  }
   const [serverCheck, setServerCheck] = useState<{ tone: 'success' | 'error'; text: string } | null>(null);
   const [checking, setChecking] = useState(false);
 
@@ -165,6 +183,10 @@ export default function SignInScreen() {
             </View>
 
             <Button testID="login-submit" title={busy ? 'Signing in…' : 'Sign in'} busy={busy} onPress={submit} />
+            <View style={styles.links}>
+              <Button testID="forgot-password-link" title="Forgot password?" variant="ghost" size="sm" disabled={busy} onPress={() => router.push('/forgot-password')} />
+              <Button testID="register-link" title="Create an account" variant="ghost" size="sm" disabled={busy} onPress={() => router.push('/register')} />
+            </View>
           </View>
 
           <View testID="demo-account" style={[styles.demo, { backgroundColor: c.subtle, borderColor: c.border }]}>
@@ -277,6 +299,7 @@ const styles = StyleSheet.create({
   card: { borderWidth: 1, borderRadius: radius.lg, padding: space.lg, gap: space.lg },
   inputAction: { paddingHorizontal: space.md, minHeight: 44, justifyContent: 'center' },
   link: { fontSize: 14, fontWeight: '600' },
+  links: { flexDirection: 'row', justifyContent: 'space-between', marginTop: -space.sm },
   switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md },
   switchLabel: { fontSize: 15, flex: 1 },
   demo: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderWidth: 1, borderRadius: radius.lg, padding: space.md },
