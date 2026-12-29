@@ -2,38 +2,82 @@
 
 An iOS and Android app for the users side of [users-app-demo](https://github.com/srinivasaimandi/users-app-demo): sign in (including two-step verification), registering, resetting a forgotten password, the users list, each user's details, and adding, editing and deleting users. Like the web app, it is meant for practising test automation, so every element a test needs has a stable `testID`, named like the web app's `data-testid`s.
 
-Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the same REST API as the web app and needs no changes to the server, which comes with this repo (see below).
+Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the same REST API as the web app and needs no changes to the server, which comes with this repo.
 
-## Running it
+## Quick start
 
-The users API comes with this repo: [users-app-demo](https://github.com/srinivasaimandi/users-app-demo) is a git submodule in `server/`, pinned to a known-good commit. You need Node.js and git; nothing else to clone or start by hand.
+You need [Node.js](https://nodejs.org) and git. The users API comes with this repo, so there is nothing else to clone or start.
 
 ```sh
 git clone --recurse-submodules https://github.com/Srinivasaimandi/users-mobile-app-demo.git
 cd users-mobile-app-demo
 npm install
-npm run dev        # the API on port 9899, then Expo
+npm run dev
 ```
 
-Then open the app:
+`npm run dev` starts the API on port 9899, then Expo. Open the app from the Expo prompt:
+
 - **On a phone:** install Expo Go and scan the QR code. The phone must be on the same Wi-Fi as the computer.
 - **iOS Simulator / Android emulator:** press `i` or `a` (needs Xcode or Android Studio).
-- **In a browser:** press `w`, or run `npm run dev -- --web`.
+- **In a browser:** press `w`, or start with `npm run dev -- --web`.
 
-The first run fetches `server/` if the clone doesn't have it yet (cloned without `--recurse-submodules`) and installs the API's packages; later runs start straight away, and install again only when the API's packages change.
+Sign in with the demo account: tap **Use** next to it on the sign-in screen, then **Sign in**. Ctrl+C stops the app and the API.
+
+## Running it
+
+### Where the API comes from
+
+[users-app-demo](https://github.com/srinivasaimandi/users-app-demo) is a git submodule in `server/`, pinned to a known-good commit, so everyone runs the same version of the API. `npm run dev` and `npm run server` start it from there.
+
+The first run installs the API's packages. Later runs start straight away and install again only when the API's packages change. If `server/` is empty (the repo was cloned without `--recurse-submodules`, or downloaded some other way), the first run fetches it. To fetch it yourself:
+
+```sh
+git submodule update --init server
+```
+
+A zip download from GitHub has no `server/` and no git to fetch it with: clone the repo instead.
+
+### Commands
 
 | Command | |
 |---|---|
-| `npm run dev` | The API, then `expo start`. Extra arguments go to Expo: `npm run dev -- --web`, `npm run dev -- --clear`. Ctrl+C stops both. |
+| `npm run dev` | The API, then `expo start`. Extra arguments go to Expo: `npm run dev -- --web`, `npm run dev -- --clear`. |
 | `npm run server` | Only the API, for when Expo runs elsewhere or for API tests. Swagger is at http://localhost:9899/api-docs and the web app at http://localhost:9899. |
 | `npm start` | Only Expo, with an API you run yourself. |
-| `npm run server:update` | Moves `server/` to the latest users-app-demo `main`. Commit the change to `server` to pin that version for everyone. |
+| `npm run server:update` | Moves `server/` to the latest users-app-demo `main` (see below). |
 
-If port 9899 already has the users API running, the launcher uses it. If another program has the port, set another one: `API_PORT=9900 npm run server`, and point the app at it (below).
+### Getting later changes
 
-**Where the app looks for the API.** On a phone, simulator or emulator, port 9899 on the computer Metro runs on, so it usually works without any setup. If it can't connect, tap **Server → Change** on the sign-in screen, enter the computer's address (for example `http://192.168.1.10:9899`), and use **Test connection**. You can also set `EXPO_PUBLIC_API_URL` (see `.env.example`).
+`git pull` updates the app but not `server/`. Pull both together:
 
-**In a browser** the app uses port 9898. The API sends no CORS headers, so a page on another port can't call it directly. `npm run server` and `npm run dev` therefore also serve the same API on 9898 with CORS headers added (`WEB_API_PORT` moves it; `WEB_API_PORT=0` turns it off). Phones, simulators and emulators don't need it.
+```sh
+git pull --recurse-submodules
+```
+
+Or tell git to do that on every pull, once per clone:
+
+```sh
+git config submodule.recurse true
+```
+
+### Updating the API to a newer users-app-demo
+
+After changes are merged to users-app-demo `main`, move this repo to them and commit, so everyone gets that version:
+
+```sh
+npm run server:update
+git add server
+git commit -m "Update the users API"
+git push
+```
+
+### Ports and the server address
+
+If port 9899 already has the users API running, the launcher uses it. If another program has the port, choose another one with `API_PORT=9900 npm run server`, and point the app at it as below.
+
+**Where the app looks for the API.** On a phone, simulator or emulator, it uses port 9899 on the computer Metro runs on, so it usually works without any setup. If it can't connect, tap **Server → Change** on the sign-in screen, enter the computer's address (for example `http://192.168.1.10:9899`), and use **Test connection**. You can also set `EXPO_PUBLIC_API_URL` (see `.env.example`).
+
+**In a browser** the app uses port 9898. The API sends no CORS headers, so a page on another port can't call it directly. `npm run server` and `npm run dev` therefore also serve the same API on 9898 with CORS headers added. `WEB_API_PORT` moves it, and `WEB_API_PORT=0` turns it off. Phones, simulators and emulators don't need it.
 
 ## What it does
 
