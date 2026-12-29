@@ -42,7 +42,10 @@
     "android": "expo start --android",
     "ios": "expo start --ios",
     "web": "expo start --web",
-    "lint": "expo lint"
+    "lint": "expo lint",
+    "server": "node scripts/server.js",
+    "dev": "node scripts/server.js --expo",
+    "server:update": "git submodule update --init --remote server && git -C server log -1 --format=\"Now at %h %s\""
   },
   "private": true
 }

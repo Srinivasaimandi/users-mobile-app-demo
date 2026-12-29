@@ -2,19 +2,38 @@
 
 An iOS and Android app for the users side of [users-app-demo](https://github.com/srinivasaimandi/users-app-demo): sign in (including two-step verification), registering, resetting a forgotten password, the users list, each user's details, and adding, editing and deleting users. Like the web app, it is meant for practising test automation, so every element a test needs has a stable `testID`, named like the web app's `data-testid`s.
 
-Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the same REST API as the web app and needs no changes to the server.
+Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the same REST API as the web app and needs no changes to the server, which comes with this repo (see below).
 
 ## Running it
 
-1. Start the API (in the users-app-demo repo): `npm install && npm start`. It listens on port 9899.
-2. In this folder: `npm install`, then `npm start`.
-3. Open the app:
-   - **On a phone:** install Expo Go and scan the QR code. The phone must be on the same Wi-Fi as the computer.
-   - **iOS Simulator / Android emulator:** press `i` or `a` (needs Xcode or Android Studio).
+The users API comes with this repo: [users-app-demo](https://github.com/srinivasaimandi/users-app-demo) is a git submodule in `server/`, pinned to a known-good commit. You need Node.js and git; nothing else to clone or start by hand.
 
-The app looks for the API on the computer Metro runs on, port 9899, so on a phone it usually works without any setup. If it can't connect, tap **Server → Change** on the sign-in screen, enter the computer's address (for example `http://192.168.1.10:9899`), and use **Test connection**. You can also set `EXPO_PUBLIC_API_URL` (see `.env.example`).
+```sh
+git clone --recurse-submodules https://github.com/Srinivasaimandi/users-mobile-app-demo.git
+cd users-mobile-app-demo
+npm install
+npm run dev        # the API on port 9899, then Expo
+```
 
-> **Web:** `npm run web` runs the app in a browser, but the API sends no CORS headers, so a browser on another port can't call it. Use a phone, a simulator or an emulator.
+Then open the app:
+- **On a phone:** install Expo Go and scan the QR code. The phone must be on the same Wi-Fi as the computer.
+- **iOS Simulator / Android emulator:** press `i` or `a` (needs Xcode or Android Studio).
+- **In a browser:** press `w`, or run `npm run dev -- --web`.
+
+The first run fetches `server/` if the clone doesn't have it yet (cloned without `--recurse-submodules`) and installs the API's packages; later runs start straight away, and install again only when the API's packages change.
+
+| Command | |
+|---|---|
+| `npm run dev` | The API, then `expo start`. Extra arguments go to Expo: `npm run dev -- --web`, `npm run dev -- --clear`. Ctrl+C stops both. |
+| `npm run server` | Only the API, for when Expo runs elsewhere or for API tests. Swagger is at http://localhost:9899/api-docs and the web app at http://localhost:9899. |
+| `npm start` | Only Expo, with an API you run yourself. |
+| `npm run server:update` | Moves `server/` to the latest users-app-demo `main`. Commit the change to `server` to pin that version for everyone. |
+
+If port 9899 already has the users API running, the launcher uses it. If another program has the port, set another one: `API_PORT=9900 npm run server`, and point the app at it (below).
+
+**Where the app looks for the API.** On a phone, simulator or emulator, port 9899 on the computer Metro runs on, so it usually works without any setup. If it can't connect, tap **Server → Change** on the sign-in screen, enter the computer's address (for example `http://192.168.1.10:9899`), and use **Test connection**. You can also set `EXPO_PUBLIC_API_URL` (see `.env.example`).
+
+**In a browser** the app uses port 9898. The API sends no CORS headers, so a page on another port can't call it directly. `npm run server` and `npm run dev` therefore also serve the same API on 9898 with CORS headers added (`WEB_API_PORT` moves it; `WEB_API_PORT=0` turns it off). Phones, simulators and emulators don't need it.
 
 ## What it does
 
@@ -90,6 +109,8 @@ src/
   session.tsx       sign-in state
   theme.ts          colours from the web app, light and dark
 .maestro/           sample test flows
+scripts/server.js   runs the API from server/ (npm run server / npm run dev)
+server/             the users API: the users-app-demo repo as a git submodule
 ```
 
 Check your work with `npx expo lint` and `npx tsc --noEmit`. Building store apps without Xcode or Android Studio: `npx eas-cli@latest build`.
