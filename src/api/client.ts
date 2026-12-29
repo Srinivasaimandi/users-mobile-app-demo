@@ -260,6 +260,11 @@ export async function usernameAvailable(baseUrl: string, apiKey: string, usernam
   return data!.available;
 }
 
+/** Puts the workspace's users back to the original sample users */
+export async function resetData(baseUrl: string, apiKey: string): Promise<void> {
+  await request(baseUrl, '/users/reset-data', { method: 'PUT', apiKey });
+}
+
 // ---------- Bulk delete, CSV export and import ----------
 
 /** All or nothing: if any id is protected (403) or missing (404), nobody is deleted */

@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ApiError, bulkDeleteUsers, exportUsersCsv } from '@/api/client';
+import { ApiError, bulkDeleteUsers, exportUsersCsv, resetData } from '@/api/client';
 import type { Option, User } from '@/api/types';
 import { Checkbox } from '@/components/checkbox';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -43,7 +43,7 @@ const messageOf = (error: unknown) =>
 
 export default function UsersScreen() {
   const c = useColors();
-  const { me, session, settings, signOut, handleAuthError } = useSession();
+  const { me, session, settings, signOut, refreshMe, handleAuthError } = useSession();
   const reference = useReferenceData();
   const toast = useToast();
   const canEdit = me?.access === 'admin';
@@ -142,6 +142,33 @@ export default function UsersScreen() {
       if (error instanceof ApiError && error.status === 404) list.refresh();
     } finally {
       setDeleting(false);
+    }
+  }
+
+  // ---------- Reset data ----------
+
+  const [confirmingReset, setConfirmingReset] = useState(false);
+  const [resetting, setResetting] = useState(false);
+
+  // Like the web app: back to the sample users, with no selection or filters left over
+  async function resetAll() {
+    if (!session) return;
+    setResetting(true);
+    try {
+      await resetData(settings.serverUrl, session.apiKey);
+      setConfirmingReset(false);
+      endSelection();
+      clearFilters();
+      list.retry();
+      // Your own name or access may have been changed back too
+      refreshMe();
+      toast('Data reset to the sample users');
+    } catch (error) {
+      setConfirmingReset(false);
+      if (handleAuthError(error)) return;
+      toast(messageOf(error), 'error');
+    } finally {
+      setResetting(false);
     }
   }
 
@@ -262,6 +289,17 @@ export default function UsersScreen() {
                 disabled={list.users.length === 0}
                 onPress={() => setSelectMode(true)}
               />
+              <View style={{ flex: 1 }} />
+              <Button
+                testID="reset-data-button"
+                title="Reset"
+                variant="ghost"
+                size="sm"
+                busy={resetting}
+                accessibilityLabel="Reset data"
+                accessibilityHint="Replaces every user with the original sample users"
+                onPress={() => setConfirmingReset(true)}
+              />
             </>
           ) : null}
         </View>
@@ -380,6 +418,15 @@ export default function UsersScreen() {
         busy={deleting}
         onConfirm={deleteSelected}
         onCancel={() => setConfirming(false)}
+      />
+      <ConfirmDialog
+        visible={confirmingReset}
+        title="Reset all data?"
+        message="This replaces every user with the original sample users. Any changes you've made will be lost."
+        confirmLabel="Reset data"
+        busy={resetting}
+        onConfirm={resetAll}
+        onCancel={() => setConfirmingReset(false)}
       />
       <SelectSheet
         testID="role-filter"
