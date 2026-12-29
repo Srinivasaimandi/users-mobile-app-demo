@@ -1,13 +1,12 @@
 import { Image } from 'expo-image';
 import { memo } from 'react';
-import { StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
 import type { User } from '@/api/types';
 import { Badge } from '@/components/ui';
 import { labelOf, type ReferenceData } from '@/lib/reference-data';
+import { isProtected } from '@/lib/user-options';
 import { radius, space, useColors } from '@/theme';
-
-const PROTECTED_USER_IDS = [0, 3];
 
 const STATUS_TONE = { active: 'success', invited: 'warning', suspended: 'danger' } as const;
 
@@ -17,9 +16,13 @@ function initials(name: string) {
   return letters.toUpperCase();
 }
 
-// A steady colour per user, so the same person always looks the same
-function hueOf(id: number) {
-  return (id * 47) % 360;
+// A steady colour per user, so the same person always looks the same.
+// Someone not saved yet (id -1) gets one from their name.
+function hueOf(id: number, name: string) {
+  if (id >= 0) return (id * 47) % 360;
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) % 360;
+  return hash;
 }
 
 export function Avatar({ user, size = 44 }: { user: Pick<User, 'id' | 'name' | 'avatar'>; size?: number }) {
@@ -34,7 +37,7 @@ export function Avatar({ user, size = 44 }: { user: Pick<User, 'id' | 'name' | '
       />
     );
   }
-  const hue = hueOf(user.id);
+  const hue = hueOf(user.id, user.name);
   return (
     <View
       testID="user-avatar"
@@ -47,24 +50,27 @@ export function Avatar({ user, size = 44 }: { user: Pick<User, 'id' | 'name' | '
   );
 }
 
-function UserRowBase({ user, reference }: { user: User; reference: ReferenceData }) {
+function UserRowBase({ user, reference, onPress }: { user: User; reference: ReferenceData; onPress: (user: User) => void }) {
   const c = useColors();
   const role = user.role ? labelOf(reference.roles, user.role) : 'No role';
   const country = user.country ? reference.countryName(user.country) : null;
   const details = [role, country, `${user.experience} yr${user.experience === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
 
   return (
-    <View
-      // No accessibilityLabel here: on iOS it would merge the row and hide the ids inside it
+    <Pressable
       testID={`user-row-${user.id}`}
-      style={[styles.row, { backgroundColor: c.surface, borderColor: c.border }]}>
+      // Not one accessibility element: on iOS that would hide the ids inside the row from tests.
+      // Screen readers read the parts, and tapping any of them opens the user.
+      accessible={false}
+      onPress={() => onPress(user)}
+      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? c.subtle : c.surface, borderColor: c.border }]}>
       <Avatar user={user} />
       <View style={styles.body}>
         <View style={styles.titleLine}>
           <Text testID="user-name" numberOfLines={1} style={[styles.name, { color: c.text }]}>
             {user.name}
           </Text>
-          {PROTECTED_USER_IDS.includes(user.id) ? <Badge testID="protected-badge" label="Protected" /> : null}
+          {isProtected(user.id) ? <Badge testID="protected-badge" label="Protected" /> : null}
         </View>
         <Text testID="user-email" numberOfLines={1} style={[styles.email, { color: c.muted }]}>
           {user.email}
@@ -80,7 +86,8 @@ function UserRowBase({ user, reference }: { user: User; reference: ReferenceData
         <Badge testID="user-status" label={labelOf(reference.statuses, user.status)} tone={STATUS_TONE[user.status] ?? 'neutral'} />
         {user.access === 'admin' ? <Badge testID="user-access" label="Admin" tone="info" /> : null}
       </View>
-    </View>
+      <Text style={{ color: c.muted, fontSize: 18 }}>›</Text>
+    </Pressable>
   );
 }
 

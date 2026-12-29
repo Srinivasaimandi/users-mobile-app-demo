@@ -6,6 +6,7 @@ import type {
   Session,
   TwoFactorChallenge,
   UserPage,
+  UserInput,
   UserQuery,
   User,
 } from './types';
@@ -174,12 +175,41 @@ export async function listUsers(baseUrl: string, apiKey: string, query: UserQuer
   };
 }
 
+export async function getUser(baseUrl: string, apiKey: string, id: number): Promise<User> {
+  const { data } = await request<User>(baseUrl, `/users/${id}`, { apiKey });
+  return data!;
+}
+
+export async function createUser(baseUrl: string, apiKey: string, user: UserInput): Promise<User> {
+  const { data } = await request<User>(baseUrl, '/users', { method: 'POST', apiKey, body: user });
+  return data!;
+}
+
+export async function updateUser(baseUrl: string, apiKey: string, id: number, changes: UserInput): Promise<User> {
+  const { data } = await request<User>(baseUrl, `/users/${id}`, { method: 'PUT', apiKey, body: changes });
+  return data!;
+}
+
+export async function deleteUser(baseUrl: string, apiKey: string, id: number): Promise<void> {
+  await request(baseUrl, `/users/${id}`, { method: 'DELETE', apiKey });
+}
+
+/** Whether a username is free; exceptId skips the user being edited */
+export async function usernameAvailable(baseUrl: string, apiKey: string, username: string, exceptId?: number): Promise<boolean> {
+  const { data } = await request<{ available: boolean }>(baseUrl, '/users/username-available', {
+    apiKey,
+    query: { username, exceptId },
+  });
+  return data!.available;
+}
+
 export async function getOptions(baseUrl: string): Promise<Options> {
   const { data } = await request<Options>(baseUrl, '/options');
   return data!;
 }
 
-export async function getCountries(baseUrl: string): Promise<Country[]> {
-  const { data } = await request<Country[]>(baseUrl, '/countries');
+/** All countries, or those matching q (name or code), best matches first */
+export async function getCountries(baseUrl: string, q?: string): Promise<Country[]> {
+  const { data } = await request<Country[]>(baseUrl, '/countries', { query: { q } });
   return data ?? [];
 }

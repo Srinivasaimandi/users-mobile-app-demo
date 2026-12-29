@@ -1,0 +1,64 @@
+# Opens a user, edits them, then deletes them (as the demo admin).
+# Run: maestro test .maestro/edit-and-delete-user.yaml
+appId: ${APP_ID || "com.usersappdemo.mobile"}
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "use-demo-account"
+- tapOn:
+    id: "login-submit"
+
+# Detail
+- tapOn:
+    id: "user-row-6"
+- assertVisible:
+    id: "detail-name"
+    text: "Stevie Lloyd"
+- assertVisible:
+    id: "detail-role"
+    text: "Support"
+
+# Edit: the form opens filled in; Save waits for the username check
+- tapOn:
+    id: "detail-edit-button"
+- assertVisible:
+    id: "user-dialog-title"
+    text: "Edit user"
+- tapOn:
+    id: "user-name-input"
+- eraseText
+- inputText: "Stevie Lloyd-Jones"
+- tapOn:
+    id: "user-status-suspended"
+- tapOn:
+    id: "user-experience-increase"
+- tapOn:
+    id: "user-dialog-save"
+- assertVisible:
+    id: "toast"
+    text: "Saved changes to Stevie Lloyd-Jones"
+- assertVisible:
+    id: "detail-status"
+    text: "Suspended"
+- assertVisible:
+    id: "detail-experience"
+    text: "3 years"
+
+# Delete, after cancelling once
+- tapOn:
+    id: "detail-delete-button"
+- assertVisible:
+    id: "confirm-title"
+    text: "Delete Stevie Lloyd-Jones?"
+- tapOn:
+    id: "confirm-cancel"
+- tapOn:
+    id: "detail-delete-button"
+- tapOn:
+    id: "confirm-ok"
+- assertVisible:
+    id: "toast"
+    text: "Deleted Stevie Lloyd-Jones"
+- assertNotVisible:
+    id: "user-row-6"

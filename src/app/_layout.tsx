@@ -3,6 +3,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useColorScheme } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ToastProvider } from '@/components/toast';
 import { SessionProvider, useSession } from '@/session';
 
 SplashScreen.preventAutoHideAsync();
@@ -13,7 +14,9 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
         <SessionProvider>
-          <RootNavigator />
+          <ToastProvider>
+            <RootNavigator />
+          </ToastProvider>
           <StatusBar style="auto" />
         </SessionProvider>
       </ThemeProvider>

@@ -1,6 +1,6 @@
 # Users App (mobile)
 
-An iOS and Android app for the users side of [users-app-demo](https://github.com/srinivasaimandi/users-app-demo): sign in (including two-step verification), the users list, and sign out. Like the web app, it is meant for practising test automation, so every element a test needs has a stable `testID`, named like the web app's `data-testid`s.
+An iOS and Android app for the users side of [users-app-demo](https://github.com/srinivasaimandi/users-app-demo): sign in (including two-step verification), the users list, each user's details, and adding, editing and deleting users. Like the web app, it is meant for practising test automation, so every element a test needs has a stable `testID`, named like the web app's `data-testid`s.
 
 Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the same REST API as the web app and needs no changes to the server.
 
@@ -22,11 +22,15 @@ The app looks for the API on the computer Metro runs on, port 9899, so on a phon
 |---|---|
 | **Sign in** | Username and password, *Remember me* (30 days, like the web app), the demo account, and server settings: API address and an optional workspace (`x-workspace`). |
 | **Two-step verification** | For users with `twoFactor: true`. Enter the 6-digit code, send a new one, or open the **Inbox** (the server's fake mailbox, `GET /api/mail`) to read it. Wrong codes, expired codes and too many attempts show the server's message. |
-| **Users** | Who is signed in (admin, or viewer and read only) and their workspace. Search (it waits until you stop typing), filters by role and status, sort, pull to refresh, and infinite scroll, 10 users at a time. Shows loading placeholders, empty and error states, and a retry. |
+| **Users** | Who is signed in (admin, or viewer and read only) and their workspace. Search (it waits until you stop typing), filters by role and status, sort, pull to refresh, and infinite scroll, 10 users at a time. Shows loading placeholders, empty and error states, and a retry. Tap a user to open them; admins also get **Add**. |
+| **User details** | Every field, as on the web detail page (empty ones show a dash). Admins get **Edit** and **Delete** (with a confirmation), except for the protected users `admin` and `srinivasaimandi`. |
+| **Add / edit user** | The web form's fields and rules: name, email, username (checked as you type; Save waits for the check), password (blank keeps the current one when editing), access, two-step verification, picture (shrunk to 256 px, under the server's 200 KB limit), role, country (searched on the server as you type), date of birth (system date picker, ages 16–100), experience (slider and −/+), status, skills and bio (500 characters, with a counter). Role, country, date of birth and a skill are required, as on the web. Errors show under each field; the server's own errors show at the top and on the field it names. |
+
+Saved changes show in a toast that goes away after 4 seconds, and the list behind updates without reloading. Editing your own access takes effect straight away, and deleting your own account signs you out. Like the web app, the built-in `admin` user (id 0) is never shown. Viewers can only read: the add and edit screens tell them so, even when opened from a link.
 
 **Sessions.** The app sends its API key in the `x-api-key` header. With *Remember me* the key is kept in the Keychain or Keystore (`expo-secure-store`) until it expires. Without it, closing the app signs you out. If the server rejects the key (expired, signed out elsewhere, account deleted, server restarted), the app goes back to the sign-in screen and shows why.
 
-Editing, adding and deleting users, registration and password reset are not in this version.
+Registration, password reset, CSV import/export and bulk delete are not in this version.
 
 ## Automating it
 
@@ -37,7 +41,12 @@ Editing, adding and deleting users, registration and password reset are not in t
 | Sign in | `page-title`, `login-form`, `login-notice`, `login-error`, `username-input`, `username-error`, `password-input`, `password-error`, `toggle-password`, `remember-me-checkbox`, `login-submit`, `demo-account`, `use-demo-account`, `server-settings-toggle`, `server-url`, `server-url-input`, `workspace-input`, `workspace-error`, `server-test-button`, `server-check-result`, `server-save-button` |
 | Verify | `verify-form`, `verify-notice`, `login-error`, `code-input`, `verify-submit`, `resend-code`, `open-inbox-link`, `verify-back`; inbox: `inbox`, `inbox-message`, `inbox-code`, `inbox-use-code`, `inbox-refresh`, `inbox-close`, `inbox-empty`, `inbox-error` |
 | Users | `current-user`, `current-user-name`, `current-user-access`, `workspace-info`, `workspace-id`, `logout-button`, `search-input`, `search-clear`, `role-filter`, `status-filter`, `sort-select`, `clear-filters`, `list-summary`, `refresh-error`, `users-list`, `pull-to-refresh`, `table-loading`, `loading-row`, `table-state`, `table-state-title`, `table-state-text`, `table-state-action`, `scroll-loading`, `scroll-error`, `scroll-error-text`, `scroll-retry`, `scroll-end` |
-| User row | `user-row-<id>` containing `user-avatar`, `user-name`, `user-email`, `user-username`, `user-role`, `user-status`, `user-access`, `protected-badge` |
+| User row | `user-row-<id>` (tap to open) containing `user-avatar`, `user-name`, `user-email`, `user-username`, `user-role`, `user-status`, `user-access`, `protected-badge`; `add-user-button` in the header for admins |
+| User details | `user-detail`, `detail-loading`, `detail-avatar`, `detail-name`, `detail-email`, `detail-status`, `detail-protected-badge`, `detail-edit-button`, `detail-delete-button`, `detail-id`, `detail-username`, `detail-access`, `detail-two-factor`, `detail-role`, `detail-country`, `detail-dob`, `detail-experience`, `detail-skills` (each `detail-skill`), `detail-bio`; not found or errors: `detail-state`, `detail-state-title`, `detail-state-text`, `detail-state-action` |
+| Add / edit form | `user-form`, `user-dialog-title`, `user-form-error`, `user-name-input`, `user-email-input`, `user-username-input`, `user-username-status`, `user-password-input`, `password-hint`, `user-access-select` (`user-access-admin`, `user-access-viewer`), `user-two-factor-checkbox`, `avatar-dropzone`, `avatar-preview`, `avatar-browse`, `avatar-remove`, `avatar-file-name`, `user-role-select` (sheet options `user-role-select-option-<role>`), `user-role-value`, `country-combobox`, `user-country-value`, `user-dob-input`, `user-dob-value`, `user-experience-slider`, `user-experience-value`, `user-experience-decrease`, `user-experience-increase`, `user-status-group` (`user-status-<status>`), `user-skills-group` (`user-skill-<skill>`), `user-bio-input`, `user-bio-counter`, `user-dialog-cancel`, `user-dialog-save`. Each field's error is `user-<field>-error` (`user-dob-error` for the date). |
+| Country picker | `country-listbox`, `user-country-input` (search), `country-option-<code>`, `country-option-none`, `country-loading`, `country-empty`, `country-error`, `country-close` |
+| Date picker (iOS) | `user-dob-sheet`, `user-dob-picker`, `user-dob-done`, `user-dob-cancel`. On Android the system date dialog opens. |
+| Dialogs and toasts | `confirm-dialog`, `confirm-title`, `confirm-message`, `confirm-cancel`, `confirm-ok`; `toasts`, each `toast` |
 | Filter sheets | `<filter>-sheet`, `<filter>-option-<value>` (`all` for no filter), `<filter>-backdrop`, where `<filter>` is `role-filter`, `status-filter` or `sort-select`. Sort values are API sort values, for example `sort-select-option--experience`. |
 
 Sample [Maestro](https://maestro.mobile.dev) flows are in `.maestro/`:
@@ -45,6 +54,7 @@ Sample [Maestro](https://maestro.mobile.dev) flows are in `.maestro/`:
 ```sh
 maestro test .maestro/sign-in-and-list.yaml
 maestro test .maestro/two-step-sign-in.yaml   # see the file for the one-time setup
+maestro test .maestro/edit-and-delete-user.yaml
 # In Expo Go instead of a development build:
 maestro test -e APP_ID=host.exp.exponent .maestro/sign-in-and-list.yaml
 ```
@@ -60,9 +70,10 @@ src/
     sign-in.tsx
     verify.tsx      two-step code and inbox
     (app)/index.tsx users list
+    (app)/users/    a user's details, edit and add screens
   api/              API client and response types
-  components/       buttons, fields, banners, badges, user row, picker sheet
-  lib/              server address, storage, list loading, role and country labels
+  components/       buttons, fields, banners, user row, sheets and dialogs, the user form and its pickers
+  lib/              server address, storage, list and user loading, the form's rules and option lists
   session.tsx       sign-in state
   theme.ts          colours from the web app, light and dark
 .maestro/           sample test flows

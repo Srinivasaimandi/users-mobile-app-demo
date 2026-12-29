@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import type { Option } from '@/api/types';
+import type { Option, User } from '@/api/types';
 import { SelectSheet } from '@/components/select-sheet';
+import { StateView } from '@/components/state-view';
 import { Badge, Banner, Button } from '@/components/ui';
 import { SkeletonRow, UserRow } from '@/components/user-row';
 import { labelOf, useReferenceData } from '@/lib/reference-data';
@@ -29,8 +31,9 @@ type Sheet = 'role' | 'status' | 'sort' | null;
 
 export default function UsersScreen() {
   const c = useColors();
-  const { me, session, settings } = useSession();
-  const reference = useReferenceData(settings.serverUrl);
+  const { me, session } = useSession();
+  const reference = useReferenceData();
+  const openUser = useCallback((user: User) => router.push({ pathname: '/users/[id]', params: { id: String(user.id) } }), []);
 
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -132,11 +135,11 @@ export default function UsersScreen() {
         ))}
       </View>
     ) : list.error ? (
-      <EmptyState title="Couldn't load users" text={list.error} actionLabel="Try again" onAction={list.retry} />
+      <StateView testID="table-state" title="Couldn't load users" text={list.error} actionLabel="Try again" onAction={list.retry} />
     ) : filtered ? (
-      <EmptyState title="No users match" text="Try a different search or clear the filters." actionLabel="Clear filters" onAction={clearFilters} />
+      <StateView testID="table-state" title="No users match" text="Try a different search or clear the filters." actionLabel="Clear filters" onAction={clearFilters} />
     ) : (
-      <EmptyState title="No users yet" text="This workspace has no users." />
+      <StateView testID="table-state" title="No users yet" text="This workspace has no users." />
     );
 
   const footer =
@@ -164,7 +167,7 @@ export default function UsersScreen() {
         testID="users-list"
         data={list.users}
         keyExtractor={(user) => String(user.id)}
-        renderItem={({ item }) => <UserRow user={item} reference={reference} />}
+        renderItem={({ item }) => <UserRow user={item} reference={reference} onPress={openUser} />}
         ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
@@ -228,21 +231,6 @@ function Chip({ label, active = false, onPress, testID }: { label: string; activ
   );
 }
 
-function EmptyState({ title, text, actionLabel, onAction }: { title: string; text: string; actionLabel?: string; onAction?: () => void }) {
-  const c = useColors();
-  return (
-    <View testID="table-state" style={[styles.state, { borderColor: c.border, backgroundColor: c.surface }]}>
-      <Text testID="table-state-title" style={[styles.stateTitle, { color: c.text }]}>
-        {title}
-      </Text>
-      <Text testID="table-state-text" style={{ color: c.muted, textAlign: 'center' }}>
-        {text}
-      </Text>
-      {actionLabel && onAction ? <Button testID="table-state-action" title={actionLabel} variant="secondary" size="sm" onPress={onAction} /> : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: space.lg, paddingBottom: space.xl * 2, maxWidth: 720, width: '100%', alignSelf: 'center' },
@@ -256,6 +244,4 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 14, fontWeight: '600' },
   rows: { gap: space.sm },
   footer: { alignItems: 'center', gap: space.sm, paddingVertical: space.lg, textAlign: 'center' },
-  state: { alignItems: 'center', gap: space.sm, padding: space.xl, borderWidth: 1, borderRadius: radius.lg },
-  stateTitle: { fontSize: 17, fontWeight: '700' },
 });

@@ -43,6 +43,15 @@
             "usesCleartextTraffic": true
           }
         }
+      ],
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Users App uses your photos to set a profile picture for a user.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

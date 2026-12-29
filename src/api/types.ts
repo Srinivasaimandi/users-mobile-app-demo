@@ -54,11 +54,15 @@ export interface Option {
   label: string;
 }
 
-/** GET /api/options (only what the list needs) */
+/** GET /api/options (the parts the app uses) */
 export interface Options {
   roles: Option[];
   statuses: Option[];
+  skills: Option[];
 }
+
+/** POST /api/users and PUT /api/users/:id; the password is never returned */
+export type UserInput = Partial<Omit<User, 'id'>> & { password?: string };
 
 export interface Country {
   code: string;

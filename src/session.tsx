@@ -40,6 +40,8 @@ interface SessionContextValue {
   resend: () => Promise<string>;
   cancelTwoFactor: () => void;
   signOut: (notice?: string) => Promise<void>;
+  /** Reads /api/me again, e.g. after editing your own user (access can change) */
+  refreshMe: () => Promise<void>;
   /** Signs out with the server's message if `error` means the session is gone; returns whether it did */
   handleAuthError: (error: unknown) => boolean;
 }
@@ -179,9 +181,18 @@ export function SessionProvider({ children }: PropsWithChildren) {
     [clearSession],
   );
 
+  const refreshMe = useCallback(async () => {
+    if (!session) return;
+    try {
+      setMe(await api.getMe(settings.serverUrl, session.apiKey));
+    } catch (error) {
+      handleAuthError(error);
+    }
+  }, [session, settings.serverUrl, handleAuthError]);
+
   const value = useMemo(
-    () => ({ status, settings, session, me, pending, notice, saveSettings, signIn, verify, resend, cancelTwoFactor, signOut, handleAuthError }),
-    [status, settings, session, me, pending, notice, saveSettings, signIn, verify, resend, cancelTwoFactor, signOut, handleAuthError],
+    () => ({ status, settings, session, me, pending, notice, saveSettings, signIn, verify, resend, cancelTwoFactor, signOut, refreshMe, handleAuthError }),
+    [status, settings, session, me, pending, notice, saveSettings, signIn, verify, resend, cancelTwoFactor, signOut, refreshMe, handleAuthError],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
