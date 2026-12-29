@@ -14,18 +14,28 @@ import type {
 // The API can be told to wait up to 30 s (x-delay, chaos mode), so allow a little more
 const TIMEOUT_MS = 40_000;
 
-/** An error answer from the API ({ message, code?, field? }) or a network failure (status 0). */
+/** One failing row of a CSV import (row 1 is the header) */
+export interface RowError {
+  row: number;
+  field?: string | null;
+  message: string;
+}
+
+/** An error answer from the API ({ message, code?, field?, errors? }) or a network failure (status 0). */
 export class ApiError extends Error {
   status: number;
   code?: string;
   field?: string | null;
+  /** Failing rows, when a CSV import is refused */
+  rows: RowError[];
 
-  constructor(status: number, message: string, code?: string, field?: string | null) {
+  constructor(status: number, message: string, code?: string, field?: string | null, rows: RowError[] = []) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.field = field;
+    this.rows = rows;
   }
 
   /** The session is gone: expired, revoked, or its user was deleted */
@@ -41,6 +51,10 @@ export interface RequestOptions {
   /** Sent as x-workspace; without it the server uses the API key's own workspace */
   workspace?: string;
   query?: Record<string, string | number | undefined>;
+  /** Sent as the body with Content-Type text/csv, instead of `body` as JSON */
+  csv?: string;
+  /** 'text' gives the answer as it came (a CSV file) instead of parsing JSON */
+  responseType?: 'json' | 'text';
 }
 
 export interface ApiResponse<T> {
@@ -57,8 +71,9 @@ function buildUrl(baseUrl: string, path: string, query?: RequestOptions['query']
 }
 
 export async function request<T>(baseUrl: string, path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
+  const headers: Record<string, string> = { Accept: options.responseType === 'text' ? 'text/csv, application/json' : 'application/json' };
+  if (options.csv !== undefined) headers['Content-Type'] = 'text/csv';
+  else if (options.body !== undefined) headers['Content-Type'] = 'application/json';
   if (options.apiKey) headers['x-api-key'] = options.apiKey;
   if (options.workspace) headers['x-workspace'] = options.workspace;
 
@@ -69,7 +84,7 @@ export async function request<T>(baseUrl: string, path: string, options: Request
     response = await fetch(buildUrl(baseUrl, path, options.query), {
       method: options.method ?? 'GET',
       headers,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+      body: options.csv ?? (options.body === undefined ? undefined : JSON.stringify(options.body)),
       signal: controller.signal,
       // The app sends the key in x-api-key; don't also pick up the web app's session cookie
       credentials: 'omit',
@@ -90,7 +105,9 @@ export async function request<T>(baseUrl: string, path: string, options: Request
   let data: unknown = null;
   if (response.status !== 204) {
     const text = await response.text();
-    if (text) {
+    if (response.ok && options.responseType === 'text') {
+      data = text;
+    } else if (text) {
       try {
         data = JSON.parse(text);
       } catch {
@@ -100,12 +117,13 @@ export async function request<T>(baseUrl: string, path: string, options: Request
   }
 
   if (!response.ok) {
-    const body = (data ?? {}) as { message?: string; code?: string; field?: string | null };
+    const body = (data ?? {}) as { message?: string; code?: string; field?: string | null; errors?: RowError[] };
     throw new ApiError(
       response.status,
       body.message || `The server answered ${response.status}. Try again.`,
       body.code,
       body.field,
+      Array.isArray(body.errors) ? body.errors : [],
     );
   }
   return { status: response.status, data: data as T, headers: response.headers };
@@ -240,6 +258,54 @@ export async function usernameAvailable(baseUrl: string, apiKey: string, usernam
     query: { username, exceptId },
   });
   return data!.available;
+}
+
+// ---------- Bulk delete, CSV export and import ----------
+
+/** All or nothing: if any id is protected (403) or missing (404), nobody is deleted */
+export async function bulkDeleteUsers(baseUrl: string, apiKey: string, ids: number[]): Promise<{ deleted: number[]; count: number }> {
+  const { data } = await request<{ deleted: number[]; count: number }>(baseUrl, '/users/bulk-delete', {
+    method: 'POST',
+    apiKey,
+    body: { ids },
+  });
+  return data!;
+}
+
+/**
+ * The users as a CSV file: the given ids, or everyone matching the filters, in the
+ * sort order. `count` is the server's row count (X-Total-Count).
+ */
+export async function exportUsersCsv(
+  baseUrl: string,
+  apiKey: string,
+  query: { ids?: number[]; q?: string; role?: string; status?: string; sort?: string },
+): Promise<{ csv: string; count: number }> {
+  const { ids, ...filters } = query;
+  const { data, headers } = await request<string>(baseUrl, '/users/export', {
+    apiKey,
+    responseType: 'text',
+    query: { ...filters, ids: ids?.join(',') },
+  });
+  return { csv: data ?? '', count: Number(headers.get('X-Total-Count')) || 0 };
+}
+
+/** Adds users from a CSV file. All or nothing: a refused file throws an ApiError whose `rows` lists every failing row. */
+export async function importUsersCsv(baseUrl: string, apiKey: string, csv: string): Promise<{ imported: number; users: User[] }> {
+  const { data } = await request<{ imported: number; users: User[] }>(baseUrl, '/users/import', { method: 'POST', apiKey, csv });
+  return data!;
+}
+
+/** The sample import file the server hosts (outside /api) */
+export async function getSampleCsv(baseUrl: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/samples/users-sample.csv`, { credentials: 'omit' });
+  } catch {
+    throw new ApiError(0, `Can't reach the server at ${baseUrl}. Check the server address and that the API is running.`, 'NETWORK');
+  }
+  if (!response.ok) throw new ApiError(response.status, `Couldn't get the sample file (the server answered ${response.status}).`);
+  return response.text();
 }
 
 export async function getOptions(baseUrl: string): Promise<Options> {

@@ -3,6 +3,7 @@ import { memo } from 'react';
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
 import type { User } from '@/api/types';
+import { Checkbox } from '@/components/checkbox';
 import { Badge } from '@/components/ui';
 import { labelOf, type ReferenceData } from '@/lib/reference-data';
 import { isProtected } from '@/lib/user-options';
@@ -50,8 +51,21 @@ export function Avatar({ user, size = 44 }: { user: Pick<User, 'id' | 'name' | '
   );
 }
 
-function UserRowBase({ user, reference, onPress }: { user: User; reference: ReferenceData; onPress: (user: User) => void }) {
+interface UserRowProps {
+  user: User;
+  reference: ReferenceData;
+  /** Opens the user, or in selection mode ticks or unticks them */
+  onPress: (user: User) => void;
+  /** Starts selecting with this user (admins) */
+  onLongPress?: (user: User) => void;
+  /** In selection mode: whether this user is ticked */
+  selected?: boolean;
+  selecting?: boolean;
+}
+
+function UserRowBase({ user, reference, onPress, onLongPress, selected = false, selecting = false }: UserRowProps) {
   const c = useColors();
+  const locked = isProtected(user.id);
   const role = user.role ? labelOf(reference.roles, user.role) : 'No role';
   const country = user.country ? reference.countryName(user.country) : null;
   const details = [role, country, `${user.experience} yr${user.experience === 1 ? '' : 's'}`].filter(Boolean).join(' · ');
@@ -63,14 +77,28 @@ function UserRowBase({ user, reference, onPress }: { user: User; reference: Refe
       // Screen readers read the parts, and tapping any of them opens the user.
       accessible={false}
       onPress={() => onPress(user)}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? c.subtle : c.surface, borderColor: c.border }]}>
+      onLongPress={onLongPress ? () => onLongPress(user) : undefined}
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: selected ? c.infoBg : pressed ? c.subtle : c.surface, borderColor: selected ? c.primary : c.border },
+      ]}>
+      {selecting ? (
+        <Checkbox
+          testID="row-checkbox"
+          checked={selected}
+          disabled={locked}
+          accessibilityLabel={locked ? `${user.name} can't be selected` : `Select ${user.name}`}
+          accessibilityHint={locked ? "Protected users can't be deleted" : undefined}
+          onPress={() => onPress(user)}
+        />
+      ) : null}
       <Avatar user={user} />
       <View style={styles.body}>
         <View style={styles.titleLine}>
           <Text testID="user-name" numberOfLines={1} style={[styles.name, { color: c.text }]}>
             {user.name}
           </Text>
-          {isProtected(user.id) ? <Badge testID="protected-badge" label="Protected" /> : null}
+          {locked ? <Badge testID="protected-badge" label="Protected" /> : null}
         </View>
         <Text testID="user-email" numberOfLines={1} style={[styles.email, { color: c.muted }]}>
           {user.email}
@@ -86,7 +114,7 @@ function UserRowBase({ user, reference, onPress }: { user: User; reference: Refe
         <Badge testID="user-status" label={labelOf(reference.statuses, user.status)} tone={STATUS_TONE[user.status] ?? 'neutral'} />
         {user.access === 'admin' ? <Badge testID="user-access" label="Admin" tone="info" /> : null}
       </View>
-      <Text style={{ color: c.muted, fontSize: 18 }}>›</Text>
+      {selecting ? null : <Text style={{ color: c.muted, fontSize: 18 }}>›</Text>}
     </Pressable>
   );
 }

@@ -1,0 +1,74 @@
+# Imports the server's sample CSV, sees a second import refused row by row,
+# then selects two users and deletes them together (as the demo admin).
+# Each run signs in fresh, so it gets a new workspace with the sample users.
+# Run: maestro test .maestro/import-and-bulk-delete.yaml
+appId: ${APP_ID || "com.usersappdemo.mobile"}
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "use-demo-account"
+- tapOn:
+    id: "login-submit"
+
+# Import the sample file (no system file picker needed)
+- tapOn:
+    id: "import-button"
+- assertVisible:
+    id: "import-file-name"
+    text: "Up to 500 users, 1 MB"
+- tapOn:
+    id: "import-use-sample"
+- assertVisible:
+    id: "import-file-name"
+    text: "users-sample.csv"
+- tapOn:
+    id: "import-submit"
+- assertVisible:
+    id: "toast"
+    text: "Imported 5 users"
+
+# The same file again: all or nothing, every failing row listed
+- tapOn:
+    id: "import-button"
+- tapOn:
+    id: "import-use-sample"
+- tapOn:
+    id: "import-submit"
+- assertVisible:
+    id: "import-error-message"
+    text: "5 rows have errors; no users were imported"
+- assertVisible:
+    id: "import-error-row"
+    text: "• Row 2: .*already exists"
+- tapOn:
+    id: "import-cancel"
+
+# Select two users and delete them together
+- tapOn:
+    id: "select-button"
+- tapOn:
+    id: "row-checkbox"
+    childOf:
+      id: "user-row-4"
+- tapOn:
+    id: "row-checkbox"
+    childOf:
+      id: "user-row-5"
+- assertVisible:
+    id: "selected-count"
+    text: "2 selected"
+- tapOn:
+    id: "bulk-delete-button"
+- assertVisible:
+    id: "confirm-title"
+    text: "Delete 2 users?"
+- tapOn:
+    id: "confirm-ok"
+- assertVisible:
+    id: "toast"
+    text: "Deleted 2 users"
+- assertNotVisible:
+    id: "user-row-4"
+- assertNotVisible:
+    id: "bulk-bar"

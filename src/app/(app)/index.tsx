@@ -1,14 +1,22 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { ApiError, bulkDeleteUsers, exportUsersCsv } from '@/api/client';
 import type { Option, User } from '@/api/types';
+import { Checkbox } from '@/components/checkbox';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { SelectSheet } from '@/components/select-sheet';
 import { StateView } from '@/components/state-view';
 import { Badge, Banner, Button } from '@/components/ui';
+import { useToast } from '@/components/toast';
 import { SkeletonRow, UserRow } from '@/components/user-row';
+import { withoutHiddenUsers } from '@/lib/csv';
+import { saveCsv } from '@/lib/csv-files';
 import { labelOf, useReferenceData } from '@/lib/reference-data';
 import { useUsersList, type Filters } from '@/lib/use-users-list';
+import { emitUserEvent } from '@/lib/user-events';
+import { isProtected } from '@/lib/user-options';
 import { useSession } from '@/session';
 import { radius, space, useColors } from '@/theme';
 
@@ -29,11 +37,16 @@ const SEARCH_DELAY_MS = 300;
 
 type Sheet = 'role' | 'status' | 'sort' | null;
 
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
+const messageOf = (error: unknown) =>
+  error instanceof ApiError ? error.message : error instanceof Error && error.message ? error.message : 'Something went wrong. Try again.';
+
 export default function UsersScreen() {
   const c = useColors();
-  const { me, session } = useSession();
+  const { me, session, settings, signOut, handleAuthError } = useSession();
   const reference = useReferenceData();
-  const openUser = useCallback((user: User) => router.push({ pathname: '/users/[id]', params: { id: String(user.id) } }), []);
+  const toast = useToast();
+  const canEdit = me?.access === 'admin';
 
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
@@ -51,6 +64,107 @@ export default function UsersScreen() {
   const filters = useMemo<Filters>(() => ({ q, role, status, sort }), [q, role, status, sort]);
   const list = useUsersList(filters);
   const filtered = Boolean(q || role || status);
+
+  // ---------- Selection (admins only, like the web table's checkboxes) ----------
+
+  const [selectMode, setSelectMode] = useState(false);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
+  const [confirming, setConfirming] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [exporting, setExporting] = useState<'all' | 'selected' | null>(null);
+
+  // Someone made a viewer mid-session loses selection with their admin buttons
+  const selecting = selectMode && canEdit;
+  // Only users still in the list count: deleted elsewhere, or filtered out, they drop away
+  const selectedUsers = list.users.filter((user) => selected.has(user.id));
+  const selectable = list.users.filter((user) => !isProtected(user.id));
+  const allChecked: boolean | 'mixed' =
+    selectedUsers.length === 0 ? false : selectedUsers.length === selectable.length ? true : 'mixed';
+
+  function endSelection() {
+    setSelectMode(false);
+    setSelected(new Set());
+  }
+
+  function toggle(user: User) {
+    if (isProtected(user.id)) {
+      toast("Protected users can't be deleted", 'error');
+      return;
+    }
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(user.id)) next.delete(user.id);
+      else next.add(user.id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    setSelected(allChecked === true ? new Set() : new Set(selectable.map((user) => user.id)));
+  }
+
+  function onRowPress(user: User) {
+    if (selecting) toggle(user);
+    else router.push({ pathname: '/users/[id]', params: { id: String(user.id) } });
+  }
+
+  // A long press starts selecting with that user, like Mail or Files
+  function onRowLongPress(user: User) {
+    if (selecting) return;
+    setSelectMode(true);
+    setSelected(isProtected(user.id) ? new Set() : new Set([user.id]));
+  }
+
+  // ---------- Bulk delete ----------
+
+  const deleteNames = selectedUsers.slice(0, 3).map((user) => user.name).join(', ');
+  const deleteMore = selectedUsers.length > 3 ? ` and ${plural(selectedUsers.length - 3, 'other')}` : '';
+
+  async function deleteSelected() {
+    if (!session || selectedUsers.length === 0) return;
+    setDeleting(true);
+    try {
+      const result = await bulkDeleteUsers(settings.serverUrl, session.apiKey, selectedUsers.map((user) => user.id));
+      setConfirming(false);
+      endSelection();
+      result.deleted.forEach((id) => emitUserEvent({ type: 'deleted', id }));
+      if (me && result.deleted.includes(me.id)) {
+        // Your own account was one of them: the session went with it
+        signOut('You deleted your own account.');
+        return;
+      }
+      toast(`Deleted ${plural(result.count, 'user')}`);
+    } catch (error) {
+      setConfirming(false);
+      if (handleAuthError(error)) return;
+      toast(messageOf(error), 'error');
+      // Someone else deleted one of them: show the list as it is now
+      if (error instanceof ApiError && error.status === 404) list.refresh();
+    } finally {
+      setDeleting(false);
+    }
+  }
+
+  // ---------- Export ----------
+
+  // Everyone matching the search and filters (not only the users loaded so far), or the selected users; in the list's order
+  async function exportUsers(which: 'all' | 'selected') {
+    if (!session || exporting) return;
+    setExporting(which);
+    try {
+      const query = which === 'selected' ? { ids: selectedUsers.map((user) => user.id), sort } : { q, role, status, sort };
+      const result = await exportUsersCsv(settings.serverUrl, session.apiKey, query);
+      const { csv, removed } = withoutHiddenUsers(result.csv);
+      const count = Math.max(0, result.count - removed);
+      await saveCsv('users.csv', csv, 'Export users');
+      toast(`Exported ${plural(count, 'user')}`);
+    } catch (error) {
+      if (handleAuthError(error)) return;
+      toast(messageOf(error), 'error');
+    } finally {
+      setExporting(null);
+    }
+  }
 
   const roleOptions: Option[] = [{ value: '', label: 'All roles' }, ...reference.roles, { value: 'none', label: 'No role' }];
   const statusOptions: Option[] = [{ value: '', label: 'All statuses' }, ...reference.statuses];
@@ -111,6 +225,48 @@ export default function UsersScreen() {
         {filtered ? <Chip testID="clear-filters" label="Clear" onPress={clearFilters} /> : null}
       </ScrollView>
 
+      {selecting ? (
+        <View testID="selection-actions" style={styles.actions}>
+          <Checkbox
+            testID="select-all-checkbox"
+            checked={allChecked}
+            disabled={selectable.length === 0}
+            label={`Select all (${selectable.length})`}
+            accessibilityLabel="Select all users shown"
+            accessibilityHint="Users further down are selected once they have loaded"
+            onPress={toggleAll}
+          />
+          <View style={{ flex: 1 }} />
+          <Button testID="select-button" title="Done" variant="secondary" size="sm" onPress={endSelection} />
+        </View>
+      ) : (
+        <View testID="list-actions" style={styles.actions}>
+          <Button
+            testID="export-button"
+            title="Export"
+            variant="secondary"
+            size="sm"
+            busy={exporting === 'all'}
+            disabled={list.total === 0 || exporting !== null}
+            accessibilityHint="Saves the users matching your search as a CSV file"
+            onPress={() => exportUsers('all')}
+          />
+          {canEdit ? (
+            <>
+              <Button testID="import-button" title="Import" variant="secondary" size="sm" onPress={() => router.push('/users/import')} />
+              <Button
+                testID="select-button"
+                title="Select"
+                variant="secondary"
+                size="sm"
+                disabled={list.users.length === 0}
+                onPress={() => setSelectMode(true)}
+              />
+            </>
+          ) : null}
+        </View>
+      )}
+
       {list.refreshError ? (
         <Banner tone="error" testID="refresh-error">
           {`Couldn't refresh. ${list.refreshError}`}
@@ -163,11 +319,47 @@ export default function UsersScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: c.bg }]}>
+      {selecting && selectedUsers.length > 0 ? (
+        <View testID="bulk-bar" style={[styles.bulkBar, { backgroundColor: c.surface, borderColor: c.border }]}>
+          <Pressable
+            testID="clear-selection"
+            accessibilityRole="button"
+            accessibilityLabel="Clear selection"
+            hitSlop={8}
+            onPress={() => setSelected(new Set())}
+            style={styles.clearSelection}>
+            <Text style={{ color: c.muted, fontSize: 16 }}>✕</Text>
+          </Pressable>
+          <Text testID="selected-count" accessibilityLiveRegion="polite" style={[styles.selectedCount, { color: c.text }]}>
+            {`${selectedUsers.length} selected`}
+          </Text>
+          <Button
+            testID="bulk-export-button"
+            title="Export"
+            variant="secondary"
+            size="sm"
+            busy={exporting === 'selected'}
+            disabled={exporting !== null}
+            onPress={() => exportUsers('selected')}
+          />
+          <Button testID="bulk-delete-button" title="Delete" variant="danger" size="sm" busy={deleting} onPress={() => setConfirming(true)} />
+        </View>
+      ) : null}
       <FlatList
         testID="users-list"
         data={list.users}
+        extraData={selecting ? selected : null}
         keyExtractor={(user) => String(user.id)}
-        renderItem={({ item }) => <UserRow user={item} reference={reference} onPress={openUser} />}
+        renderItem={({ item }) => (
+          <UserRow
+            user={item}
+            reference={reference}
+            onPress={onRowPress}
+            onLongPress={canEdit ? onRowLongPress : undefined}
+            selecting={selecting}
+            selected={selecting && selected.has(item.id)}
+          />
+        )}
         ItemSeparatorComponent={() => <View style={{ height: space.sm }} />}
         ListHeaderComponent={header}
         ListEmptyComponent={empty}
@@ -180,6 +372,15 @@ export default function UsersScreen() {
         refreshControl={<RefreshControl testID="pull-to-refresh" refreshing={list.phase === 'refreshing'} onRefresh={list.refresh} />}
       />
 
+      <ConfirmDialog
+        visible={confirming}
+        title={`Delete ${plural(selectedUsers.length, 'user')}?`}
+        message={`${deleteNames}${deleteMore} will no longer be able to sign in. This can't be undone.`}
+        confirmLabel={`Delete ${plural(selectedUsers.length, 'user')}`}
+        busy={deleting}
+        onConfirm={deleteSelected}
+        onCancel={() => setConfirming(false)}
+      />
       <SelectSheet
         testID="role-filter"
         title="Filter by role"
@@ -243,5 +444,16 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 34, paddingHorizontal: space.md, borderWidth: 1, borderRadius: radius.pill },
   chipText: { fontSize: 14, fontWeight: '600' },
   rows: { gap: space.sm },
+  actions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  bulkBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  clearSelection: { width: 28, alignItems: 'center' },
+  selectedCount: { flex: 1, fontSize: 15, fontWeight: '600' },
   footer: { alignItems: 'center', gap: space.sm, paddingVertical: space.lg, textAlign: 'center' },
 });

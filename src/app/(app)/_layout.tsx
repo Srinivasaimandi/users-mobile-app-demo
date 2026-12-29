@@ -14,6 +14,7 @@ export default function AppLayout() {
         {/* Forms open as sheets on iOS, like the web app's dialog */}
         <Stack.Screen name="users/[id]/edit" options={{ title: '', presentation: 'modal' }} />
         <Stack.Screen name="users/new" options={{ title: '', presentation: 'modal' }} />
+        <Stack.Screen name="users/import" options={{ title: '', presentation: 'modal' }} />
       </Stack>
     </ReferenceDataProvider>
   );
