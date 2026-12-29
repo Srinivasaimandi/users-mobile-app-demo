@@ -1,0 +1,49 @@
+# Signs in with the demo account and checks the users list.
+# Run: maestro test .maestro/sign-in-and-list.yaml
+# APP_ID: com.usersappdemo.mobile for a development build, host.exp.exponent for Expo Go
+appId: ${APP_ID || "com.usersappdemo.mobile"}
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "page-title"
+- tapOn:
+    id: "use-demo-account"
+- tapOn:
+    id: "login-submit"
+- assertVisible:
+    id: "current-user-name"
+    text: "Srinivasa Rao Imandi"
+- assertVisible:
+    id: "list-summary"
+    text: "Showing .* of .* users"
+- assertVisible:
+    id: "user-row-1"
+
+# Search waits until typing stops, then reloads the list
+- tapOn:
+    id: "search-input"
+- inputText: "jane"
+- assertVisible:
+    id: "list-summary"
+    text: "Showing 1 of 1 user"
+- assertVisible:
+    id: "user-row-2"
+- tapOn:
+    id: "search-clear"
+
+# Filter by status with the bottom sheet
+- tapOn:
+    id: "status-filter"
+- tapOn:
+    id: "status-filter-option-suspended"
+- assertVisible:
+    id: "user-row-7"
+- tapOn:
+    id: "clear-filters"
+
+- tapOn:
+    id: "logout-button"
+- assertVisible:
+    id: "login-notice"
+    text: "You signed out."

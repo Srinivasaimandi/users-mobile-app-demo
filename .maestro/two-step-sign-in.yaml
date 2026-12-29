@@ -1,0 +1,48 @@
+# Two-step verification: reads the code from the in-app inbox.
+# Needs a user with twoFactor on, in a known workspace. With the server running:
+#   curl -X PUT http://localhost:9899/api/users/2 \
+#     -H 'x-api-key: b7f2e1a4-9c3d-4e8a-8f2e-2c1a7d6b5e9c' -H 'x-workspace: mobiletest' \
+#     -H 'content-type: application/json' -d '{"twoFactor": true}'
+# Run: maestro test .maestro/two-step-sign-in.yaml
+appId: ${APP_ID || "com.usersappdemo.mobile"}
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: "server-settings-toggle"
+- tapOn:
+    id: "workspace-input"
+- inputText: "mobiletest"
+- tapOn:
+    id: "server-save-button"
+- tapOn:
+    id: "username-input"
+- inputText: "janesmith"
+- tapOn:
+    id: "password-input"
+- inputText: "$test123#"
+- tapOn:
+    id: "login-submit"
+- assertVisible:
+    id: "verify-form"
+
+# A wrong code first
+- tapOn:
+    id: "code-input"
+- inputText: "000000"
+- tapOn:
+    id: "verify-submit"
+- assertVisible:
+    id: "login-error"
+    text: "That code isn't right.*"
+
+- tapOn:
+    id: "open-inbox-link"
+- tapOn:
+    id: "inbox-use-code"
+    index: 0
+- tapOn:
+    id: "verify-submit"
+- assertVisible:
+    id: "current-user-access"
+    text: "Viewer · read only"
