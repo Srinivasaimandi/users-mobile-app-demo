@@ -29,13 +29,10 @@ Sign in with the demo account: tap **Use** next to it on the sign-in screen, the
 
 [users-app-demo](https://github.com/srinivasaimandi/users-app-demo) is a git submodule in `server/`, pinned to a known-good commit, so everyone runs the same version of the API. `npm run dev` and `npm run server` start it from there.
 
-The first run installs the API's packages. Later runs start straight away and install again only when the API's packages change. If `server/` is empty (the repo was cloned without `--recurse-submodules`, or downloaded some other way), the first run fetches it. To fetch it yourself:
+The first run gets the API's code if `server/` is empty, and installs its packages. Later runs start straight away and install again only when the API's packages change.
 
-```sh
-git submodule update --init server
-```
-
-A zip download from GitHub has no `server/` and no git to fetch it with: clone the repo instead.
+- **In a clone made without `--recurse-submodules`**, the first run fetches the submodule. To fetch it yourself: `git submodule update --init server`.
+- **In a zip download** (GitHub's **Code → Download ZIP**), `server/` is empty, because zips leave submodules out. The first run downloads the same pinned commit from GitHub instead. That commit is in `package.json` under `usersApi`.
 
 ### Commands
 
@@ -44,11 +41,11 @@ A zip download from GitHub has no `server/` and no git to fetch it with: clone t
 | `npm run dev` | The API, then `expo start`. Extra arguments go to Expo: `npm run dev -- --web`, `npm run dev -- --clear`. |
 | `npm run server` | Only the API, for when Expo runs elsewhere or for API tests. Swagger is at http://localhost:9899/api-docs and the web app at http://localhost:9899. |
 | `npm start` | Only Expo, with an API you run yourself. |
-| `npm run server:update` | Moves `server/` to the latest users-app-demo `main` (see below). |
+| `npm run server:update` | Moves `server/` to the latest users-app-demo `main` and updates the pinned commit (see below). |
 
 ### Getting later changes
 
-`git pull` updates the app but not `server/`. Pull both together:
+`git pull` updates the app but not `server/`. If the app now pins a newer API, `npm run dev` says so. Pull both together:
 
 ```sh
 git pull --recurse-submodules
@@ -66,10 +63,12 @@ After changes are merged to users-app-demo `main`, move this repo to them and co
 
 ```sh
 npm run server:update
-git add server
+git add server package.json
 git commit -m "Update the users API"
 git push
 ```
+
+`npm run server:update` moves the submodule and also writes the new commit into `package.json` (`usersApi.commit`), which is what zip downloads use. Commit both together.
 
 ### Ports and the server address
 

@@ -45,7 +45,11 @@
     "lint": "expo lint",
     "server": "node scripts/server.js",
     "dev": "node scripts/server.js --expo",
-    "server:update": "git submodule update --init --remote server && git -C server log -1 --format=\"Now at %h %s\""
+    "server:update": "node scripts/server.js --update"
   },
-  "private": true
+  "private": true,
+  "usersApi": {
+    "repo": "Srinivasaimandi/users-app-demo",
+    "commit": "8ae907b5541880b7c0d695878d36b47481824557"
+  }
 }

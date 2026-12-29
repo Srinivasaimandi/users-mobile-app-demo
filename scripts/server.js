@@ -5,9 +5,14 @@
  *
  *   npm run server        the API on port 9899 (and a CORS helper for the web build)
  *   npm run dev           the same, then Expo (extra arguments go to `expo start`)
+ *   npm run server:update moves server/ to the latest users-app-demo main
  *
- * On first run it fetches the submodule if it's missing and installs the API's
+ * On first run it gets the API's code if server/ is empty, and installs its
  * packages; it installs again only when the API's package-lock.json changes.
+ * In a git clone the code comes from the submodule. A zip download from GitHub
+ * leaves submodules out and has no git, so then it downloads the same commit
+ * from GitHub: package.json's usersApi.commit, kept in step with the submodule
+ * by `npm run server:update`.
  *
  * Environment: API_PORT (default 9899), WEB_API_PORT (default 9898; 0 turns the
  * CORS helper off).
@@ -16,6 +21,7 @@ const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
+const os = require('node:os');
 const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -25,8 +31,15 @@ const WEB_API_PORT = process.env.WEB_API_PORT === '0' ? 0 : Number(process.env.W
 const INSTALL_MARKER = path.join(SERVER_DIR, 'node_modules', '.users-mobile-installed');
 const isWindows = process.platform === 'win32';
 
+const PACKAGE_JSON = path.join(ROOT, 'package.json');
+// The users-app-demo commit this version of the app runs with
+const { usersApi } = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8'));
+// Says which commit a downloaded (not git) server/ holds
+const DOWNLOAD_MARKER = path.join(SERVER_DIR, '.users-mobile-commit');
+
 const args = process.argv.slice(2);
 const withExpo = args[0] === '--expo';
+const updating = args[0] === '--update';
 const expoArgs = withExpo ? args.slice(1) : [];
 
 const children = [];
@@ -46,16 +59,83 @@ function run(command, commandArgs, options) {
   return result.status === 0;
 }
 
-// 1. The API's code: the submodule, fetched if this clone doesn't have it yet
-function ensureCode() {
-  if (fs.existsSync(path.join(SERVER_DIR, 'package.json'))) return;
-  log('Fetching the API (users-app-demo submodule)…');
-  if (!run('git', ['submodule', 'update', '--init', 'server'], { cwd: ROOT }) || !fs.existsSync(path.join(SERVER_DIR, 'package.json'))) {
-    fail(
-      "Couldn't fetch the API. Clone this repo with git (not as a zip) and run:\n" +
-        '  git submodule update --init server',
-    );
+function git(gitArgs, cwd = ROOT) {
+  const result = spawnSync('git', gitArgs, { cwd, encoding: 'utf8', shell: isWindows });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+// A git clone of this repo (not a zip download, and git is installed)
+function isGitClone() {
+  const top = git(['rev-parse', '--show-toplevel']);
+  return Boolean(top) && fs.realpathSync(top) === fs.realpathSync(ROOT);
+}
+
+const hasCode = () => fs.existsSync(path.join(SERVER_DIR, 'package.json'));
+
+// 1. The API's code
+async function ensureCode() {
+  if (isGitClone()) {
+    if (!hasCode()) {
+      log('Fetching the API (users-app-demo submodule)…');
+      if (!run('git', ['submodule', 'update', '--init', 'server'], { cwd: ROOT }) || !hasCode()) {
+        fail("Couldn't fetch the API (see the git output above). Check your connection and run: git submodule update --init server");
+      }
+    }
+    // After a plain `git pull` the submodule can be behind the commit this version pins
+    const checkedOut = git(['rev-parse', 'HEAD'], SERVER_DIR);
+    if (checkedOut && usersApi?.commit && checkedOut !== usersApi.commit) {
+      log(
+        `Note: server/ is at ${checkedOut.slice(0, 7)}, but this version of the app is pinned to ${usersApi.commit.slice(0, 7)}. ` +
+          'To match it: git submodule update --init server',
+      );
+    }
+    return;
   }
+  // A zip download: no submodule and no git, so download the pinned commit
+  if (hasCode()) {
+    const downloaded = fs.existsSync(DOWNLOAD_MARKER) ? fs.readFileSync(DOWNLOAD_MARKER, 'utf8').trim() : null;
+    if (!downloaded || downloaded === usersApi.commit) return;
+    log(`server/ has ${downloaded.slice(0, 7)}; this version of the app is pinned to ${usersApi.commit.slice(0, 7)}. Downloading that…`);
+  }
+  await downloadApi();
+}
+
+async function downloadApi() {
+  if (!usersApi?.repo || !usersApi?.commit) fail('package.json has no usersApi.repo and usersApi.commit, so the API can\'t be downloaded.');
+  const url = `https://codeload.github.com/${usersApi.repo}/tar.gz/${usersApi.commit}`;
+  log(`Downloading the API (${usersApi.repo} at ${usersApi.commit.slice(0, 7)})…`);
+  let archive;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
+    archive = Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    fail(`Couldn't download the API from ${url}: ${error.message}. Check your connection, or clone the repo with git instead.`);
+  }
+  const archivePath = path.join(os.tmpdir(), `users-app-demo-${usersApi.commit}.tar.gz`);
+  fs.writeFileSync(archivePath, archive);
+  // Start clean: a half-finished earlier download must not mix with this one
+  fs.rmSync(SERVER_DIR, { recursive: true, force: true });
+  fs.mkdirSync(SERVER_DIR, { recursive: true });
+  // tar comes with macOS, Linux and Windows 10 and later
+  const unpacked = run('tar', ['-xzf', archivePath, '--strip-components=1', '-C', SERVER_DIR]);
+  fs.rmSync(archivePath, { force: true });
+  if (!unpacked || !hasCode()) fail("Couldn't unpack the API (see the tar output above).");
+  fs.writeFileSync(DOWNLOAD_MARKER, `${usersApi.commit}\n`);
+}
+
+// npm run server:update: the submodule to the latest main, and package.json's pin with it
+function updateApi() {
+  if (!isGitClone()) fail('Updating the API needs a git clone of this repo.');
+  log('Moving server/ to the latest users-app-demo main…');
+  if (!run('git', ['submodule', 'update', '--init', '--remote', 'server'], { cwd: ROOT })) fail("Couldn't update server/ (see the git output above).");
+  const commit = git(['rev-parse', 'HEAD'], SERVER_DIR);
+  const subject = git(['log', '-1', '--format=%s'], SERVER_DIR);
+  const pkg = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8'));
+  pkg.usersApi = { ...pkg.usersApi, commit };
+  fs.writeFileSync(PACKAGE_JSON, `${JSON.stringify(pkg, null, 2)}\n`);
+  log(`Now at ${commit.slice(0, 7)} ${subject}`);
+  log('To pin it for everyone: git add server package.json && git commit -m "Update the users API" && git push');
 }
 
 // 2. Its packages: installed again only when its lock file changes
@@ -184,7 +264,11 @@ process.on('SIGINT', () => stop(0));
 process.on('SIGTERM', () => stop(0));
 
 (async () => {
-  ensureCode();
+  if (updating) {
+    updateApi();
+    return;
+  }
+  await ensureCode();
   ensurePackages();
   await startApi();
   await startCorsHelper();
