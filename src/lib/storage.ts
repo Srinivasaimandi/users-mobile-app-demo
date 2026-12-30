@@ -1,31 +1,23 @@
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import * as Keychain from 'react-native-keychain';
 
-// Keychain / Keystore on a phone, localStorage in a browser
+// Saved values (settings, a remembered session) live in the iOS Keychain or
+// the Android Keystore, one entry per key
+
+const service = (key: string) => `usersapp.${key}`;
 
 export async function getItem(key: string): Promise<string | null> {
-  if (Platform.OS === 'web') {
-    try {
-      return typeof localStorage === 'undefined' ? null : localStorage.getItem(key);
-    } catch {
-      return null;
-    }
+  try {
+    const entry = await Keychain.getGenericPassword({ service: service(key) });
+    return entry ? entry.password : null;
+  } catch {
+    // An unreadable entry (e.g. after the device's lock screen changed) counts as missing
+    return null;
   }
-  return SecureStore.getItemAsync(key);
 }
 
 export async function setItem(key: string, value: string | null): Promise<void> {
-  if (Platform.OS === 'web') {
-    try {
-      if (value === null) localStorage.removeItem(key);
-      else localStorage.setItem(key, value);
-    } catch {
-      // Storage can be unavailable (private mode); the app still works for this visit
-    }
-    return;
-  }
-  if (value === null) await SecureStore.deleteItemAsync(key);
-  else await SecureStore.setItemAsync(key, value);
+  if (value === null) await Keychain.resetGenericPassword({ service: service(key) });
+  else await Keychain.setGenericPassword(key, value, { service: service(key) });
 }
 
 export async function getJson<T>(key: string): Promise<T | null> {

@@ -1,6 +1,6 @@
 # Signs in with the demo account and checks the users list.
 # Run: maestro test .maestro/sign-in-and-list.yaml
-# APP_ID: com.usersappdemo.mobile for a development build, host.exp.exponent for Expo Go
+# APP_ID: com.usersappdemo.mobile (the default)
 appId: ${APP_ID || "com.usersappdemo.mobile"}
 ---
 - launchApp:

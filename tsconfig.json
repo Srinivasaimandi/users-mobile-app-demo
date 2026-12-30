@@ -1,24 +1,23 @@
 {
-  "extends": "expo/tsconfig.base",
+  "extends": "@react-native/typescript-config",
   "compilerOptions": {
     "strict": true,
     "paths": {
       "@/*": [
         "./src/*"
-      ],
-      "@/assets/*": [
-        "./assets/*"
       ]
-    }
+    },
+    "types": []
   },
   "include": [
     "**/*.ts",
-    "**/*.tsx",
-    ".expo/types/**/*.ts",
-    "expo-env.d.ts"
+    "**/*.tsx"
   ],
   "exclude": [
-    "node_modules",
-    "server"
+    "**/node_modules",
+    "**/Pods",
+    "server",
+    "android",
+    "ios"
   ]
 }

@@ -1,27 +1,32 @@
 # Users App (mobile)
 
-An iOS and Android app for the users side of [users-app-demo](https://github.com/srinivasaimandi/users-app-demo): sign in (including two-step verification), registering, resetting a forgotten password, the users list, each user's details, and adding, editing and deleting users. Like the web app, it is meant for practising test automation, so every element a test needs has a stable `testID`, named like the web app's `data-testid`s.
+An Android app (with iOS to follow) for the users side of [users-app-demo](https://github.com/srinivasaimandi/users-app-demo): sign in (including two-step verification), registering, resetting a forgotten password, the users list, each user's details, and adding, editing and deleting users. Like the web app, it is meant for practising test automation, so every element a test needs has a stable `testID`, named like the web app's `data-testid`s.
 
-Built with Expo (SDK 58), Expo Router and TypeScript. It talks to the same REST API as the web app and needs no changes to the server, which comes with this repo.
+Built with React Native 0.88 (no Expo), React Navigation and TypeScript. It talks to the same REST API as the web app and needs no changes to the server, which comes with this repo.
 
 ## Quick start
 
-You need [Node.js](https://nodejs.org) and git. The users API comes with this repo, so there is nothing else to clone or start.
+You need:
+- [Node.js](https://nodejs.org) 22 or later, and git;
+- Java 17 (JDK);
+- the Android SDK and an emulator, most easily from [Android Studio](https://developer.android.com/studio) (or an Android phone with USB debugging on).
+
+See React Native's [environment setup](https://reactnative.dev/docs/set-up-your-environment) for Java and the Android SDK, including `ANDROID_HOME`.
 
 ```sh
 git clone --recurse-submodules https://github.com/Srinivasaimandi/users-mobile-app-demo.git
 cd users-mobile-app-demo
 npm install
-npm run dev
+npm run dev          # the API on port 9899, then Metro
 ```
 
-`npm run dev` starts the API on port 9899, then Expo. Open the app from the Expo prompt:
+Start an emulator (or plug in a phone), then in a second terminal:
 
-- **On a phone:** install Expo Go and scan the QR code. The phone must be on the same Wi-Fi as the computer.
-- **iOS Simulator / Android emulator:** press `i` or `a` (needs Xcode or Android Studio).
-- **In a browser:** press `w`, or start with `npm run dev -- --web`.
+```sh
+npm run android      # builds the app, installs it and opens it
+```
 
-Sign in with the demo account: tap **Use** next to it on the sign-in screen, then **Sign in**. Ctrl+C stops the app and the API.
+Sign in with the demo account: tap **Use** next to it on the sign-in screen, then **Sign in**. Ctrl+C in the first terminal stops Metro and the API.
 
 ## Running it
 
@@ -38,9 +43,11 @@ The first run gets the API's code if `server/` is empty, and installs its packag
 
 | Command | |
 |---|---|
-| `npm run dev` | The API, then `expo start`. Extra arguments go to Expo: `npm run dev -- --web`, `npm run dev -- --clear`. |
-| `npm run server` | Only the API, for when Expo runs elsewhere or for API tests. Swagger is at http://localhost:9899/api-docs and the web app at http://localhost:9899. |
-| `npm start` | Only Expo, with an API you run yourself. |
+| `npm run dev` | The API, then Metro (the JavaScript bundler). Extra arguments go to Metro, e.g. `npm run dev -- --reset-cache`. |
+| `npm run android` | Builds the debug app, installs it on the running emulator or connected phone, and opens it. Needs Metro running. |
+| `npm run server` | Only the API, for when Metro runs elsewhere or for API tests. Swagger is at http://localhost:9899/api-docs and the web app at http://localhost:9899. |
+| `npm start` | Only Metro, with an API you run yourself. |
+| `npm run lint`, `npm run typecheck` | ESLint and TypeScript checks. |
 | `npm run server:update` | Moves `server/` to the latest users-app-demo `main` and updates the pinned commit (see below). |
 
 ### Getting later changes
@@ -74,9 +81,9 @@ git push
 
 If port 9899 already has the users API running, the launcher uses it. If another program has the port, choose another one with `API_PORT=9900 npm run server`, and point the app at it as below.
 
-**Where the app looks for the API.** On a phone, simulator or emulator, it uses port 9899 on the computer Metro runs on, so it usually works without any setup. If it can't connect, tap **Server → Change** on the sign-in screen, enter the computer's address (for example `http://192.168.1.10:9899`), and use **Test connection**. You can also set `EXPO_PUBLIC_API_URL` (see `.env.example`).
+**Where the app looks for the API.** On the Android emulator, `http://10.0.2.2:9899` (the emulator's name for the computer it runs on), so it works without any setup. On a phone, change it on the sign-in screen: tap **Server → Change**, enter the computer's address (for example `http://192.168.1.10:9899`; the phone must be on the same Wi-Fi), and use **Test connection**. With a phone on USB you can instead run `adb reverse tcp:9899 tcp:9899` and use `http://localhost:9899`.
 
-**In a browser** the app uses port 9898. The API sends no CORS headers, so a page on another port can't call it directly. `npm run server` and `npm run dev` therefore also serve the same API on 9898 with CORS headers added. `WEB_API_PORT` moves it, and `WEB_API_PORT=0` turns it off. Phones, simulators and emulators don't need it.
+**Release builds** talk to the API over plain `http` too (allowed in `AndroidManifest.xml`), because the API runs on your own computer.
 
 ## What it does
 
@@ -87,15 +94,15 @@ If port 9899 already has the users API running, the launcher uses it. If another
 | **Forgot password** | Enter the account's email (looked for in the workspace from the server settings, or the server's default workspace). The answer is the same whether or not the email has an account. The reset link arrives in the **Inbox**; **Reset password** there opens the next screen. You can also paste a link from elsewhere (**I have a link**). |
 | **Choose a new password** | Checks the link first (used, expired or replaced links say so and offer a new one), shows whose password it is, then the rules checklist, new password and confirmation. Afterwards you're back at sign in with the username filled in; the old password stops working and other sessions are signed out. The demo accounts can't be reset: their email says so. |
 | **Two-step verification** | For users with `twoFactor: true`. Enter the 6-digit code, send a new one, or open the **Inbox** (the server's fake mailbox, `GET /api/mail`) to read it. Wrong codes, expired codes and too many attempts show the server's message. |
-| **Users** | Who is signed in (admin, or viewer and read only) and their workspace. Search (it waits until you stop typing), filters by role and status, sort, pull to refresh, and infinite scroll, 10 users at a time. Shows loading placeholders, empty and error states, and a retry. Tap a user to open them; admins also get **Add**. **Export** saves everyone matching the search and filters as `users.csv`, in the list's order (the share sheet on a phone: Save to Files, Mail, Drive…; a download on the web). Admins also get **Import**, **Select** and **Reset**, which (after a confirmation) puts the workspace back to the original sample users and clears the search and filters, as on the web. |
+| **Users** | Who is signed in (admin, or viewer and read only) and their workspace. Search (it waits until you stop typing), filters by role and status, sort, pull to refresh, and infinite scroll, 10 users at a time. Shows loading placeholders, empty and error states, and a retry. Tap a user to open them; admins also get **Add**. **Export** saves everyone matching the search and filters as `users.csv`, in the list's order (the share sheet: save it to Files or Drive, or send it by email). Admins also get **Import**, **Select** and **Reset**, which (after a confirmation) puts the workspace back to the original sample users and clears the search and filters, as on the web. |
 | **Select and bulk actions** (admins) | **Select**, or a long press on a user, shows a checkbox on each row and **Select all** for the users loaded so far. Protected users can't be ticked. The bar at the top shows how many are selected, **Export** for just those users, **Delete** (with the web app's confirmation; all or nothing on the server) and ✕ to clear. **Done** leaves selection. |
 | **Import users** (admins) | Choose a `.csv` file of up to 1 MB with the system file picker. **Download a sample file** saves the server's sample, and **Use the sample file** picks it straight away (handy for tests, where the system picker is hard to drive). All or nothing: if any row is refused, nothing is added and every failing row is listed ("Row 3: …"; row 1 is the header). Importing the sample twice shows that. |
 | **User details** | Every field, as on the web detail page (empty ones show a dash). Admins get **Edit** and **Delete** (with a confirmation), except for the protected users `admin` and `srinivasaimandi`. |
-| **Add / edit user** | The web form's fields and rules: name, email, username (checked as you type; Save waits for the check), password (blank keeps the current one when editing), access, two-step verification, picture (shrunk to 256 px, under the server's 200 KB limit), role, country (searched on the server as you type), date of birth (system date picker, ages 16–100), experience (slider and −/+), status, skills and bio (500 characters, with a counter). Role, country, date of birth and a skill are required, as on the web. Errors show under each field; the server's own errors show at the top and on the field it names. |
+| **Add / edit user** | The web form's fields and rules: name, email, username (checked as you type; Save waits for the check), password (blank keeps the current one when editing), access, two-step verification, picture (from the photo library, shrunk to 256 px, under the server's 200 KB limit), role, country (searched on the server as you type), date of birth (system date picker, ages 16–100), experience (slider and −/+), status, skills and bio (500 characters, with a counter). Role, country, date of birth and a skill are required, as on the web. Errors show under each field; the server's own errors show at the top and on the field it names. |
 
 Saved changes show in a toast that goes away after 4 seconds, and the list behind updates without reloading. Editing your own access takes effect straight away, and deleting your own account (on its own or in a bulk delete) signs you out. Like the web app, the built-in `admin` user (id 0) is never shown. Viewers can only read: the add and edit screens tell them so, even when opened from a link.
 
-**Sessions.** The app sends its API key in the `x-api-key` header. With *Remember me* the key is kept in the Keychain or Keystore (`expo-secure-store`) until it expires. Without it, closing the app signs you out. If the server rejects the key (expired, signed out elsewhere, account deleted, server restarted), the app goes back to the sign-in screen and shows why.
+**Sessions.** The app sends its API key in the `x-api-key` header. With *Remember me* the key is kept in the Keychain or Keystore (`react-native-keychain`) until it expires. Without it, closing the app signs you out. If the server rejects the key (expired, signed out elsewhere, account deleted, server restarted), the app goes back to the sign-in screen and shows why.
 
 ## Automating it
 
@@ -128,8 +135,6 @@ maestro test .maestro/two-step-sign-in.yaml   # see the file for the one-time se
 maestro test .maestro/edit-and-delete-user.yaml
 maestro test .maestro/register-and-reset-password.yaml
 maestro test .maestro/import-and-bulk-delete.yaml
-# In Expo Go instead of a development build:
-maestro test -e APP_ID=host.exp.exponent .maestro/sign-in-and-list.yaml
 ```
 
 The server's own helpers work here too: slow or flaky responses (`PUT /api/test/timing`), short sessions (`PUT /api/test/session`) and seeding more users (`POST /api/test/seed`). The list's loading, error and retry states are there to practise waits.
@@ -137,23 +142,24 @@ The server's own helpers work here too: slow or flaky responses (`PUT /api/test/
 ## Project layout
 
 ```
+index.js            entry point
 src/
-  app/              screens (Expo Router)
-    _layout.tsx     session provider and protected routes
-    sign-in.tsx
-    verify.tsx      two-step code
-    register.tsx
-    forgot-password.tsx, reset-password.tsx
-    (app)/index.tsx users list
-    (app)/users/    a user's details, edit, add and import screens
+  App.tsx           providers: safe area, session, toasts
+  navigation/       the signed-out and signed-in screen stacks, usersapp:// links
+  screens/          sign in, two-step code, register, forgot and reset password,
+                    the users list, a user's details, and the add, edit and import screens
   api/              API client and response types
   components/       buttons, fields, banners, user row, sheets and dialogs, the user form and its pickers
   lib/              server address, storage, list and user loading, the form's rules and option lists, CSV files
   session.tsx       sign-in state
   theme.ts          colours from the web app, light and dark
+android/            the Android project (Gradle); app id com.usersappdemo.mobile
+ios/                the iOS project, set up but not built yet
 .maestro/           sample test flows
 scripts/server.js   runs the API from server/ (npm run server / npm run dev)
 server/             the users API: the users-app-demo repo as a git submodule
 ```
 
-Check your work with `npx expo lint` and `npx tsc --noEmit`. Building store apps without Xcode or Android Studio: `npx eas-cli@latest build`.
+Check your work with `npm run lint` and `npm run typecheck`. A release APK: `cd android && ./gradlew assembleRelease` (it's signed with the debug key; set up your own signing key before publishing).
+
+**iOS later.** The `ios/` project is there, with the app's name, photo permission text and `usersapp://` links set. Building it needs a Mac with Xcode: `bundle install`, `cd ios && bundle exec pod install`, then `npm run ios`. Every library the app uses supports iOS.

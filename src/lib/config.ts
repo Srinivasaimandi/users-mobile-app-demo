@@ -1,9 +1,6 @@
-import Constants from 'expo-constants';
-import { Platform } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
 
 export const API_PORT = 9899;
-// `npm run server` also serves the API here with CORS headers, which a browser needs
-export const WEB_API_PORT = 9898;
 
 export function normalizeServerUrl(value: string): string {
   let url = value.trim().replace(/\/+$/, '');
@@ -11,20 +8,25 @@ export function normalizeServerUrl(value: string): string {
   return url;
 }
 
+/** The computer Metro serves the app from, in a debug build (null in a release build) */
+function devServerHost(): string | null {
+  const scriptURL: unknown = NativeModules.SourceCode?.getConstants?.().scriptURL ?? NativeModules.SourceCode?.scriptURL;
+  if (typeof scriptURL !== 'string') return null;
+  const match = /^https?:\/\/([^/:]+)/.exec(scriptURL);
+  return match ? match[1] : null;
+}
+
 /**
  * Where the users API is when the person hasn't chosen a server.
- *   1. EXPO_PUBLIC_API_URL, if set when Metro started;
- *   2. in development, the computer Metro runs on (a phone running Expo Go
- *      reaches it over Wi-Fi, so the API is probably there too);
- *   3. otherwise this device's localhost (the Android emulator calls it 10.0.2.2).
- * In a browser, the CORS helper `npm run server` starts next to the API.
+ *   1. In a debug build, the computer Metro runs on, when the app reaches it
+ *      over the network (a phone on the same Wi-Fi): the API is probably there too;
+ *   2. otherwise this device's localhost; the Android emulator calls the
+ *      computer 10.0.2.2.
+ * Server → Change on the sign-in screen sets any other address.
  */
 export function defaultServerUrl(): string {
-  const fromEnv = process.env.EXPO_PUBLIC_API_URL;
-  if (fromEnv) return normalizeServerUrl(fromEnv);
-  if (Platform.OS === 'web') return `http://localhost:${WEB_API_PORT}`;
-  const host = Constants.expoConfig?.hostUri?.split(':')[0];
-  if (host && host !== 'localhost' && host !== '127.0.0.1') return `http://${host}:${API_PORT}`;
+  const host = devServerHost();
+  if (host && host !== 'localhost' && host !== '127.0.0.1' && host !== '10.0.2.2') return `http://${host}:${API_PORT}`;
   return Platform.OS === 'android' ? `http://10.0.2.2:${API_PORT}` : `http://localhost:${API_PORT}`;
 }
 

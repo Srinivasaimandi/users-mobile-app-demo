@@ -3,8 +3,8 @@
  * Runs the users API from the users-app-demo submodule in ./server, so this
  * repo works on its own:
  *
- *   npm run server        the API on port 9899 (and a CORS helper for the web build)
- *   npm run dev           the same, then Expo (extra arguments go to `expo start`)
+ *   npm run server        the API on port 9899
+ *   npm run dev           the same, then Metro (extra arguments go to `react-native start`)
  *   npm run server:update moves server/ to the latest users-app-demo main
  *
  * On first run it gets the API's code if server/ is empty, and installs its
@@ -14,8 +14,7 @@
  * from GitHub: package.json's usersApi.commit, kept in step with the submodule
  * by `npm run server:update`.
  *
- * Environment: API_PORT (default 9899), WEB_API_PORT (default 9898; 0 turns the
- * CORS helper off).
+ * Environment: API_PORT (default 9899).
  */
 const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
@@ -27,7 +26,6 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 const SERVER_DIR = path.join(ROOT, 'server');
 const API_PORT = Number(process.env.API_PORT) || 9899;
-const WEB_API_PORT = process.env.WEB_API_PORT === '0' ? 0 : Number(process.env.WEB_API_PORT) || 9898;
 const INSTALL_MARKER = path.join(SERVER_DIR, 'node_modules', '.users-mobile-installed');
 const isWindows = process.platform === 'win32';
 
@@ -38,9 +36,9 @@ const { usersApi } = JSON.parse(fs.readFileSync(PACKAGE_JSON, 'utf8'));
 const DOWNLOAD_MARKER = path.join(SERVER_DIR, '.users-mobile-commit');
 
 const args = process.argv.slice(2);
-const withExpo = args[0] === '--expo';
+const withMetro = args[0] === '--metro';
 const updating = args[0] === '--update';
-const expoArgs = withExpo ? args.slice(1) : [];
+const metroArgs = withMetro ? args.slice(1) : [];
 
 const children = [];
 let stopping = false;
@@ -176,7 +174,7 @@ function portInUse(port) {
   });
 }
 
-// Prefixes a child's output so the API's lines stand out from Expo's
+// Prefixes a child's output so the API's lines stand out from Metro's
 function pipeWithPrefix(stream, prefix, target) {
   let buffer = '';
   stream.on('data', (chunk) => {
@@ -215,44 +213,6 @@ async function startApi() {
   fail(`The API didn't answer on port ${API_PORT} within 15 seconds.`);
 }
 
-// 4. The API sends no CORS headers, so a browser page on another port (the Expo
-// web build) can't call it. This forwards WEB_API_PORT to the API and adds them.
-// Phones, simulators and emulators don't need it.
-async function startCorsHelper() {
-  if (!WEB_API_PORT) return;
-  if (await portInUse(WEB_API_PORT)) {
-    log(`Port ${WEB_API_PORT} is in use, so the web build's CORS helper isn't running (set WEB_API_PORT to move it).`);
-    return;
-  }
-  const helper = http.createServer((req, res) => {
-    const cors = {
-      'Access-Control-Allow-Origin': req.headers.origin || '*',
-      'Access-Control-Allow-Headers': 'content-type,x-api-key,x-workspace,x-delay,x-chaos,accept',
-      'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
-      'Access-Control-Expose-Headers': 'X-Total-Count,X-Page,X-Limit,X-Total-Pages,x-workspace,Content-Disposition',
-    };
-    if (req.method === 'OPTIONS') {
-      res.writeHead(204, cors);
-      res.end();
-      return;
-    }
-    const upstream = http.request(
-      { host: '127.0.0.1', port: API_PORT, path: req.url, method: req.method, headers: { ...req.headers, host: `localhost:${API_PORT}` } },
-      (up) => {
-        res.writeHead(up.statusCode, { ...up.headers, ...cors });
-        up.pipe(res);
-      },
-    );
-    upstream.on('error', () => {
-      res.writeHead(502, cors);
-      res.end();
-    });
-    req.pipe(upstream);
-  });
-  await new Promise((resolve) => helper.listen(WEB_API_PORT, resolve));
-  children.push({ kill: () => helper.close() });
-}
-
 function stop(code = 0) {
   if (stopping) return;
   stopping = true;
@@ -271,15 +231,15 @@ process.on('SIGTERM', () => stop(0));
   await ensureCode();
   ensurePackages();
   await startApi();
-  await startCorsHelper();
   log(`API ready: http://localhost:${API_PORT}  (Swagger: http://localhost:${API_PORT}/api-docs)`);
-  if (WEB_API_PORT) log(`For the web build: http://localhost:${WEB_API_PORT} (the same API, with CORS headers)`);
 
-  if (!withExpo) {
+  log('The Android emulator reaches it at http://10.0.2.2:' + API_PORT + '; a phone on the same Wi-Fi at this computer\'s address.');
+  if (!withMetro) {
     log('Press Ctrl+C to stop.');
     return;
   }
-  const expo = spawn('npx', ['expo', 'start', ...expoArgs], { cwd: ROOT, stdio: 'inherit', shell: isWindows });
-  children.push(expo);
-  expo.on('exit', (code) => stop(code ?? 0));
+  log('Starting Metro. Install and open the app with: npm run android');
+  const metro = spawn('npx', ['react-native', 'start', ...metroArgs], { cwd: ROOT, stdio: 'inherit', shell: isWindows });
+  children.push(metro);
+  metro.on('exit', (code) => stop(code ?? 0));
 })();

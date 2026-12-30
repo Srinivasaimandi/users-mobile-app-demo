@@ -1,7 +1,6 @@
-import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
-import * as ImagePicker from 'expo-image-picker';
 import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { launchImageLibrary } from 'react-native-image-picker';
 
 import { Button } from '@/components/ui';
 import { Avatar } from '@/components/user-row';
@@ -12,23 +11,24 @@ import { space, useColors } from '@/theme';
 const base64Bytes = (base64: string) => Math.floor((base64.length * 3) / 4) - (base64.endsWith('==') ? 2 : base64.endsWith('=') ? 1 : 0);
 
 /**
- * Shrinks a picture to fit 256 × 256 and saves it as a JPEG data URL, as the
- * web form does, lowering the quality until it fits the server's 200 KB limit.
+ * Opens the photo library. The picker shrinks the picture to fit 256 × 256 and
+ * gives it back as a JPEG, as the web form does; the result has to fit the
+ * server's 200 KB limit. Null if nothing was chosen.
  */
-async function toAvatarDataUrl(asset: ImagePicker.ImagePickerAsset): Promise<string> {
-  const context = ImageManipulator.manipulate(asset.uri);
-  const longest = Math.max(asset.width, asset.height);
-  if (longest > LIMITS.avatarSize) {
-    // Both sides given: the browser version can't work out a missing one
-    const scale = LIMITS.avatarSize / longest;
-    context.resize({ width: Math.round(asset.width * scale), height: Math.round(asset.height * scale) });
-  }
-  const image = await context.renderAsync();
-  for (const compress of [0.9, 0.7, 0.5]) {
-    const { base64 } = await image.saveAsync({ format: SaveFormat.JPEG, compress, base64: true });
-    if (base64 && base64Bytes(base64) <= LIMITS.avatarMaxBytes) return `data:image/jpeg;base64,${base64}`;
-  }
-  throw new Error('too big');
+async function pickAvatar(): Promise<string | null> {
+  const result = await launchImageLibrary({
+    mediaType: 'photo',
+    selectionLimit: 1,
+    maxWidth: LIMITS.avatarSize,
+    maxHeight: LIMITS.avatarSize,
+    quality: 0.8,
+    includeBase64: true,
+  });
+  if (result.didCancel) return null;
+  const asset = result.assets?.[0];
+  if (result.errorCode || !asset?.base64) throw new Error(result.errorMessage ?? 'no picture');
+  if (base64Bytes(asset.base64) > LIMITS.avatarMaxBytes) throw new Error('too big');
+  return `data:${asset.type ?? 'image/jpeg'};base64,${asset.base64}`;
 }
 
 interface AvatarFieldProps {
@@ -45,11 +45,10 @@ export function AvatarField({ value, name, onChange, error, onError }: AvatarFie
 
   async function choose() {
     onError(null);
-    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: 'images', allowsEditing: true, aspect: [1, 1], quality: 1 });
-    if (result.canceled || !result.assets?.[0]) return;
     setBusy(true);
     try {
-      onChange(await toAvatarDataUrl(result.assets[0]));
+      const picture = await pickAvatar();
+      if (picture) onChange(picture);
     } catch {
       onError("That picture couldn't be used. Choose another one.");
     } finally {

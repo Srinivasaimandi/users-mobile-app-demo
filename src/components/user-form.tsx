@@ -123,12 +123,12 @@ export function UserForm({ user }: { user: User | null }) {
         // Your own access level may have changed
         if (me && updated.id === me.id) await refreshMe();
         toast(`Saved changes to ${updated.name}`);
-        goBack({ pathname: '/users/[id]', params: { id: String(updated.id) } });
+        goBack({ name: 'User', params: { id: String(updated.id) } });
       } else {
         const created = await createUser(settings.serverUrl, session.apiKey, payload);
         emitUserEvent({ type: 'created', user: created });
         toast(`Added ${created.name}`);
-        goBack('/');
+        goBack();
       }
     } catch (error) {
       if (handleAuthError(error)) return;
@@ -372,7 +372,7 @@ export function UserForm({ user }: { user: User | null }) {
       </ScrollView>
 
       <View style={[styles.footer, { backgroundColor: c.surface, borderColor: c.border, paddingBottom: insets.bottom + space.md }]}>
-        <Button testID="user-dialog-cancel" title="Cancel" variant="secondary" disabled={saving} onPress={() => goBack(editing ? { pathname: '/users/[id]', params: { id: String(user.id) } } : '/')} style={{ flex: 1 }} />
+        <Button testID="user-dialog-cancel" title="Cancel" variant="secondary" disabled={saving} onPress={() => goBack(editing ? { name: 'User', params: { id: String(user.id) } } : undefined)} style={{ flex: 1 }} />
         <Button
           testID="user-dialog-save"
           title={saving ? 'Saving…' : editing ? 'Save changes' : 'Add user'}

@@ -1,10 +1,9 @@
-import * as DocumentPicker from 'expo-document-picker';
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+import * as FS from '@dr.pogodin/react-native-fs';
+import { errorCodes, isErrorWithCode, keepLocalCopy, pick, types } from '@react-native-documents/picker';
+import Share from 'react-native-share';
 
-// CSV files on iOS and Android: exports go to the share sheet (Save to Files,
-// Mail, Drive…), imports come from the system document picker.
-// The web version is csv-files.web.ts.
+// CSV files: exports go to the share sheet (Save to Files, Drive, Gmail…),
+// imports come from the system document picker.
 
 export interface PickedCsv {
   name: string;
@@ -15,26 +14,37 @@ export interface PickedCsv {
 }
 
 // Android file managers give CSV files any of these types
-const CSV_TYPES = ['text/csv', 'text/comma-separated-values', 'application/csv', 'application/vnd.ms-excel', 'text/plain'];
+const CSV_TYPES = [...types.csv, 'application/csv', 'application/vnd.ms-excel', types.plainText];
+
+const toPath = (uri: string) => decodeURIComponent(uri.replace(/^file:\/\//, ''));
 
 /** Writes the CSV to the app's cache and opens the share sheet. Resolves once the sheet is shown or closed. */
 export async function saveCsv(name: string, csv: string, title: string): Promise<void> {
-  if (!(await Sharing.isAvailableAsync())) throw new Error("This device can't share files.");
-  const file = new File(Paths.cache, name);
-  file.create({ overwrite: true });
-  await file.write(csv);
-  await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', UTI: 'public.comma-separated-values-text', dialogTitle: title });
+  const path = `${FS.CachesDirectoryPath}/${name}`;
+  await FS.writeFile(path, csv, 'utf8');
+  // Closing the sheet without choosing an app isn't an error
+  await Share.open({ url: `file://${path}`, type: 'text/csv', filename: name, title, failOnCancel: false });
 }
 
 /** Opens the document picker; null if it was closed without choosing */
 export async function pickCsv(): Promise<PickedCsv | null> {
-  const result = await DocumentPicker.getDocumentAsync({ type: CSV_TYPES, copyToCacheDirectory: true, multiple: false });
-  if (result.canceled || !result.assets?.length) return null;
-  const asset = result.assets[0];
+  let file;
+  try {
+    [file] = await pick({ type: CSV_TYPES, mode: 'import' });
+  } catch (error) {
+    if (isErrorWithCode(error) && error.code === errorCodes.OPERATION_CANCELED) return null;
+    throw error;
+  }
+  const name = file.name ?? 'file.csv';
   return {
-    name: asset.name,
-    size: asset.size,
-    mimeType: asset.mimeType,
-    read: () => new File(asset.uri).text(),
+    name,
+    size: file.size ?? undefined,
+    mimeType: file.type ?? undefined,
+    // A content:// file (Android) can only be read as a local copy
+    read: async () => {
+      const [copy] = await keepLocalCopy({ files: [{ uri: file.uri, fileName: name }], destination: 'cachesDirectory' });
+      if (copy.status !== 'success') throw new Error(copy.copyError || "Couldn't read the file.");
+      return FS.readFile(toPath(copy.localUri), 'utf8');
+    },
   };
 }

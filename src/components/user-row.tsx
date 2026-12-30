@@ -1,6 +1,5 @@
-import { Image } from 'expo-image';
 import { memo } from 'react';
-import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native';
 
 import type { User } from '@/api/types';
 import { Checkbox } from '@/components/checkbox';
